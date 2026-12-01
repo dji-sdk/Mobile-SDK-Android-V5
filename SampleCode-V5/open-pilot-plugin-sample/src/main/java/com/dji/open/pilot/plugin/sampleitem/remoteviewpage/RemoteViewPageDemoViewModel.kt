@@ -153,6 +153,13 @@ class RemoteViewPageDemoViewModel : ViewModel() {
             syncToRemote()
         }
         currentVisibleType = newType
+
+        // LogCat 定时流：仅在 LIST_VIEW 可见时运行，切走即停，避免后台空转
+        if (newType == ComponentType.LIST_VIEW) {
+            ListViewDrawer.startLogStream()
+        } else {
+            ListViewDrawer.stopLogStream()
+        }
     }
 
     /**
@@ -242,5 +249,12 @@ class RemoteViewPageDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) { Log.e(TAG, "navigateToPluginApp failed: $error") }
             }
         )
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // 兜底停止 LogCat 定时流，防止页面销毁后定时器泄漏
+        ListViewDrawer.stopLogStream()
+        mainHandler.removeCallbacksAndMessages(null)
     }
 }

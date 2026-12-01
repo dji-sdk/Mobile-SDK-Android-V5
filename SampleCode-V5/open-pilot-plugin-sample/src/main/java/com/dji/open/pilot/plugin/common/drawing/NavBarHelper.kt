@@ -18,7 +18,15 @@ import dji.v5.ux.util.RemoteViewColors
  */
 object NavBarHelper {
 
-    // oneway AIDL 点击来自 Binder 线程池，统一排队，避免交错更新容器可见性。
+    /**
+     * 主线程 Handler。
+     *
+     * 箭头点击回调经 IOnClickListener.aidl（oneway 接口）从 Pilot 进程回传，
+     * 执行在 Binder 线程池且不保证串行。若直接在回调线程执行切换逻辑，
+     * 两次相邻点击会并发读写当前用例类型，并交错发出 updateView(VISIBILITY)，
+     * 导致悬浮窗内多个用例容器同时可见。
+     * 统一投递到主线程后，所有切换在单一队列上严格串行。
+     */
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -85,6 +93,7 @@ object NavBarHelper {
         }
         navBar.addToRemote(rightArrow, ctx.marginParam(4))
 
+        // 回调来自 oneway AIDL 的 Binder 线程，统一投递主线程后再执行切换逻辑
         leftArrow.setOnClickListener { mainHandler.post { onPrev() } }
         rightArrow.setOnClickListener { mainHandler.post { onNext() } }
 

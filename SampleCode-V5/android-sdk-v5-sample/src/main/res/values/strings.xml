@@ -475,6 +475,7 @@ More refer to the release notes." </string>
     <string name="msg_start_live_stream_failed">Start Live Stream Failed: %1$s</string>
     <string name="msg_stop_live_stream_success">Stop Live Stream Success!</string>
     <string name="msg_stop_live_stream_failed">Stop Live Stream Failed: %1$s</string>
+    <string name="msg_live_stream_waiting_stats">Live stream started, waiting for statistics</string>
     <string name="index_tips">index:represent the position of the load is generally 0 \n subType:represent lens ,0 = zoom ,1 = wide , 2 = ir \n subIndex:currently only the battery box is used to indicate the location of the next level gadgets</string>
 
     <string name="item_media_playback_title">Media Playback</string>

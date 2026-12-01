@@ -89,7 +89,8 @@ class MediaFileAdapter(
         fun bindSelection(fileIndex: Int) {
             val selected = selectionMode && selectedIndices.contains(fileIndex)
             binding.viewSelectionOverlay.isVisible = selected
-            binding.tvSelectionBadge.isVisible = selected
+            binding.viewSelectionBadge.isVisible = selectionMode
+            binding.viewSelectionBadge.isSelected = selected
         }
 
         private fun loadThumbnail(file: MediaFile) {

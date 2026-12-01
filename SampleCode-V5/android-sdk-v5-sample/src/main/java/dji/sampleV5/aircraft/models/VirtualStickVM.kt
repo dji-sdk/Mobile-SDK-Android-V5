@@ -1,15 +1,14 @@
 package dji.sampleV5.aircraft.models
 
 import androidx.lifecycle.MutableLiveData
-import dji.sdk.keyvalue.key.RemoteControllerKey
+import androidx.lifecycle.Observer
 import dji.sdk.keyvalue.value.flightcontroller.*
 import dji.v5.common.callback.CommonCallbacks
-import dji.v5.et.create
-import dji.v5.et.listen
-import dji.v5.manager.KeyManager
-import dji.v5.manager.aircraft.virtualstick.VirtualStickManager
 import dji.v5.manager.aircraft.virtualstick.VirtualStickState
 import dji.v5.manager.aircraft.virtualstick.VirtualStickStateListener
+import dji.v5.ux.flight.virtualstick.controller.RcStickForwarder
+import dji.v5.ux.flight.virtualstick.controller.RcStickSource
+import dji.v5.ux.flight.virtualstick.controller.VirtualStickController
 
 /**
  * Class Description
@@ -19,7 +18,14 @@ import dji.v5.manager.aircraft.virtualstick.VirtualStickStateListener
  *
  * Copyright (c) 2021, DJI All Rights Reserved.
  */
-class VirtualStickVM : DJIViewModel() {
+class VirtualStickVM internal constructor(
+    private val virtualStickController: VirtualStickController,
+    rcStickSource: RcStickSource = RcStickSource.create()
+) : DJIViewModel() {
+
+    constructor() : this(VirtualStickController.create())
+
+    private val rcStickForwarder = RcStickForwarder(rcStickSource, virtualStickController)
 
     val currentSpeedLevel = MutableLiveData(0.0)
     var useRcStick = MutableLiveData(false)
@@ -35,99 +41,80 @@ class VirtualStickVM : DJIViewModel() {
     // RC Stick Value
     var stickValue = MutableLiveData(RCStickValue(0, 0, 0, 0))
 
-    init {
-        currentSpeedLevel.value = VirtualStickManager.getInstance().speedLevel
-        VirtualStickManager.getInstance().setVirtualStickStateListener(object :
-            VirtualStickStateListener {
-            override fun onVirtualStickStateUpdate(stickState: VirtualStickState) {
-                currentVirtualStickStateInfo.postValue(currentVirtualStickStateInfo.value?.apply {
-                    this.state = stickState
-                })
-            }
+    private val virtualStickStateListener = object : VirtualStickStateListener {
+        override fun onVirtualStickStateUpdate(stickState: VirtualStickState) {
+            currentVirtualStickStateInfo.postValue(currentVirtualStickStateInfo.value?.apply {
+                this.state = stickState
+            })
+        }
 
-            override fun onChangeReasonUpdate(reason: FlightControlAuthorityChangeReason) {
-                currentVirtualStickStateInfo.postValue(currentVirtualStickStateInfo.value?.apply {
-                    this.reason = reason
-                })
-            }
-        })
+        override fun onChangeReasonUpdate(reason: FlightControlAuthorityChangeReason) {
+            currentVirtualStickStateInfo.postValue(currentVirtualStickStateInfo.value?.apply {
+                this.reason = reason
+            })
+        }
+    }
+
+    private val useRcStickObserver = Observer<Boolean> { isEnabled ->
+        rcStickForwarder.isForwardingEnabled = isEnabled == true
+    }
+
+    init {
+        currentSpeedLevel.value = virtualStickController.speedLevel
+        virtualStickController.addStateListener(virtualStickStateListener)
+        useRcStick.observeForever(useRcStickObserver)
     }
 
     fun enableVirtualStick(callback: CommonCallbacks.CompletionCallback) {
-        VirtualStickManager.getInstance().enableVirtualStick(callback)
+        virtualStickController.enable(callback)
     }
 
     fun disableVirtualStick(callback: CommonCallbacks.CompletionCallback) {
-        VirtualStickManager.getInstance().disableVirtualStick(callback)
+        virtualStickController.disable(callback)
     }
 
     fun setSpeedLevel(speedLevel: Double) {
-        VirtualStickManager.getInstance().speedLevel = speedLevel
+        virtualStickController.speedLevel = speedLevel
         currentSpeedLevel.value = speedLevel
     }
 
     fun setLeftPosition(horizontal: Int, vertical: Int) {
-        VirtualStickManager.getInstance().leftStick.horizontalPosition = horizontal
-        VirtualStickManager.getInstance().leftStick.verticalPosition = vertical
+        virtualStickController.setLeftPosition(horizontal, vertical)
     }
 
     fun setRightPosition(horizontal: Int, vertical: Int) {
-        VirtualStickManager.getInstance().rightStick.horizontalPosition = horizontal
-        VirtualStickManager.getInstance().rightStick.verticalPosition = vertical
+        virtualStickController.setRightPosition(horizontal, vertical)
     }
 
     fun sendVirtualStickAdvancedParam(param: VirtualStickFlightControlParam) {
-        VirtualStickManager.getInstance().sendVirtualStickAdvancedParam(param)
+        virtualStickController.sendAdvancedParam(param)
     }
 
     fun disableVirtualStickAdvancedMode() {
-        VirtualStickManager.getInstance().setVirtualStickAdvancedModeEnabled(false)
+        virtualStickController.setAdvancedModeEnabled(false)
     }
 
     fun enableVirtualStickAdvancedMode() {
-        VirtualStickManager.getInstance().setVirtualStickAdvancedModeEnabled(true)
+        virtualStickController.setAdvancedModeEnabled(true)
     }
 
     fun listenRCStick() {
-        RemoteControllerKey.KeyStickLeftHorizontal.create().listen(this) {
-            it?.let {
-                stickValue.value?.leftHorizontal = it
-            }
-            tryUpdateVirtualStickByRc()
-        }
-        RemoteControllerKey.KeyStickLeftVertical.create().listen(this) {
-            it?.let {
-                stickValue.value?.leftVertical = it
-            }
-            tryUpdateVirtualStickByRc()
-        }
-        RemoteControllerKey.KeyStickRightHorizontal.create().listen(this) {
-            it?.let {
-                stickValue.value?.rightHorizontal = it
-            }
-            tryUpdateVirtualStickByRc()
-        }
-        RemoteControllerKey.KeyStickRightVertical.create().listen(this) {
-            it?.let {
-                stickValue.value?.rightVertical = it
-            }
-            tryUpdateVirtualStickByRc()
-        }
-    }
-
-    private fun tryUpdateVirtualStickByRc() {
-        stickValue.postValue(stickValue.value)
-        if (useRcStick.value == true) {
-            stickValue.value?.apply {
-                setLeftPosition(leftHorizontal, leftVertical)
-                setRightPosition(rightHorizontal, rightVertical)
-            }
+        rcStickForwarder.start { value ->
+            stickValue.postValue(
+                RCStickValue(
+                    value.leftHorizontal,
+                    value.leftVertical,
+                    value.rightHorizontal,
+                    value.rightVertical
+                )
+            )
         }
     }
 
     override fun onCleared() {
-        KeyManager.getInstance().cancelListen(this)
-        VirtualStickManager.getInstance().clearAllVirtualStickStateListener()
+        useRcStick.removeObserver(useRcStickObserver)
+        rcStickForwarder.stop()
+        virtualStickController.removeStateListener(virtualStickStateListener)
     }
 
     data class VirtualStickStateInfo(

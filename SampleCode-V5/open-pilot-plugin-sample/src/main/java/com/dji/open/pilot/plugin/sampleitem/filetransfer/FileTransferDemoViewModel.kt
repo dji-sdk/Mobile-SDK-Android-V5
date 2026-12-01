@@ -1,61 +1,29 @@
 package com.dji.open.pilot.plugin.sampleitem.filetransfer
 
-import android.os.Handler
-import android.os.Looper
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import dji.open.pilot.base.manager.file.FileTransferDestination
-import dji.open.pilot.client.manager.IServerStateListener
-import dji.open.pilot.client.manager.RemoteLinkManager
-import dji.open.pilot.client.manager.ServerState
 import dji.open.pilot.client.manager.file.FileTransferManager
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
 
 class FileTransferDemoViewModel : ViewModel() {
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    // 操作开始、断连及 callback 终态均在主线程按 token 收敛。
-    private var operationSequence = 0L
-    private var activeOperationToken: Long? = null
-    private var isServerConnected = false
-    private var isCleared = false
-
     val selectedDestination = MutableLiveData(FileTransferDestination.PLUGIN_PRIVATE)
+    val deleteCandidates = MutableLiveData<List<String>?>()
     val toastMessage = MutableLiveData<String?>()
     val isOperating = MutableLiveData(false)
 
-    private val serverStateListener = object : IServerStateListener {
-        override fun onStateChanged(status: ServerState) {
-            onMain {
-                if (isCleared) return@onMain
-                isServerConnected = status == ServerState.CONNECTED
-                if (!isServerConnected) {
-                    activeOperationToken?.let { token ->
-                        finishOperation(token) {
-                            toastMessage.value = "Pilot service disconnected"
-                        }
-                    }
-                }
-            }
-        }
-
-        override fun onVersionCompatibleError(error: IDJIError) {
-            onStateChanged(ServerState.INCOMPATIBLE)
-        }
-    }
-
-    init {
-        onMain { RemoteLinkManager.getInstance().addServerStateListener(serverStateListener) }
-    }
-
-    fun selectDestination(destination: FileTransferDestination) = onMain {
+    fun selectDestination(destination: FileTransferDestination) {
         selectedDestination.value = destination
     }
 
-    fun upload(filePath: String, fileName: String) = onMain {
-        val token = beginOperation() ?: return@onMain
+    fun upload(filePath: String, fileName: String) {
+        if (isOperating.value == true) {
+            return
+        }
         val destination = selectedDestination.value ?: FileTransferDestination.PLUGIN_PRIVATE
+        isOperating.value = true
         toastMessage.value = "Uploading $fileName"
         FileTransferManager.getInstance().pushFileToRemoteDest(
             filePath,
@@ -64,59 +32,72 @@ class FileTransferDemoViewModel : ViewModel() {
                 override fun onProgressUpdate(progress: Double) = Unit
 
                 override fun onSuccess() {
-                    finishOperation(token) {
-                        toastMessage.value = "Upload succeeded: $fileName -> ${destination.name}"
-                    }
+                    isOperating.postValue(false)
+                    toastMessage.postValue("Upload succeeded: $fileName -> ${destination.name}")
                 }
 
                 override fun onFailure(error: IDJIError) {
-                    finishOperation(token) {
-                        toastMessage.value = "Upload failed: ${error.errorCode()} ${error.description()}"
-                    }
+                    isOperating.postValue(false)
+                    toastMessage.postValue("Upload failed: ${error.errorCode()} ${error.description()}")
                 }
             }
         )
     }
 
-    private fun beginOperation(): Long? {
-        if (isCleared || activeOperationToken != null || isOperating.value == true) return null
-        if (!isServerConnected) {
-            toastMessage.value = "Pilot service disconnected"
-            return null
+    fun queryDeleteCandidates() {
+        if (isOperating.value == true) {
+            return
         }
-        val token = ++operationSequence
-        activeOperationToken = token
+        val destination = selectedDestination.value ?: FileTransferDestination.PLUGIN_PRIVATE
         isOperating.value = true
-        return token
+        FileTransferManager.getInstance().queryFileListFromRemote(
+            destination,
+            object : CommonCallbacks.CompletionCallbackWithParam<List<String>> {
+                override fun onSuccess(files: List<String>) {
+                    isOperating.postValue(false)
+                    if (files.isEmpty()) {
+                        toastMessage.postValue("${destination.name} is empty")
+                    } else {
+                        deleteCandidates.postValue(files.sorted())
+                    }
+                }
+
+                override fun onFailure(error: IDJIError) {
+                    isOperating.postValue(false)
+                    toastMessage.postValue("Query failed: ${error.errorCode()} ${error.description()}")
+                }
+            }
+        )
     }
 
-    private fun finishOperation(token: Long, onTerminal: () -> Unit) = onMain {
-        if (activeOperationToken != token) return@onMain
-        activeOperationToken = null
-        onTerminal()
-        // 最后解除 busy，避免同步 LiveData observer 开始下一操作后仍写入旧终态。
-        isOperating.value = false
-    }
-
-    private fun onMain(action: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            action()
-        } else {
-            mainHandler.post { action() }
+    fun delete(fileName: String) {
+        if (isOperating.value == true) {
+            return
         }
+        val destination = selectedDestination.value ?: FileTransferDestination.PLUGIN_PRIVATE
+        isOperating.value = true
+        FileTransferManager.getInstance().deleteFileFromRemote(
+            fileName,
+            destination,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    isOperating.postValue(false)
+                    toastMessage.postValue("Delete succeeded: $fileName from ${destination.name}")
+                }
+
+                override fun onFailure(error: IDJIError) {
+                    isOperating.postValue(false)
+                    toastMessage.postValue("Delete failed: ${error.errorCode()} ${error.description()}")
+                }
+            }
+        )
     }
 
-    override fun onCleared() {
-        onMain {
-            isCleared = true
-            activeOperationToken = null
-            isOperating.value = false
-            RemoteLinkManager.getInstance().removeServerStateListener(serverStateListener)
-        }
-        super.onCleared()
+    fun consumeDeleteCandidates() {
+        deleteCandidates.value = null
     }
 
-    fun consumeToast() = onMain {
+    fun consumeToast() {
         toastMessage.value = null
     }
 }

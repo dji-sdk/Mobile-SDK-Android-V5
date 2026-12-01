@@ -6,12 +6,15 @@ import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.Observer
+import dji.sample.patrol.BuildConfig
 import dji.sample.patrol.data.DetectionTarget
 import dji.sample.patrol.data.RecognitionFailureCategory
 import dji.sample.patrol.data.RecognitionStage
 import dji.sample.patrol.data.ResultCallback
 import dji.sample.patrol.data.RouteState
+import dji.sample.patrol.data.TargetKind
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 识别状态机（design D2/D3）：
@@ -27,6 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 object RecognitionManager {
 
     private const val TAG = "PatrolRecognition"
+
+    /** 模拟编号去重冲突时的最大重试次数（正常路径不会触发）。 */
+    private const val MAX_SIMULATE_ATTEMPTS = 16
 
     private val mutableStage = MutableLiveData(RecognitionStage.IDLE)
     val stage: LiveData<RecognitionStage> = mutableStage
@@ -62,6 +68,27 @@ object RecognitionManager {
     /** 开启看门狗超时（ms）；命令被接受后此窗口内未收到权威 enable 即判开启失败。 */
     @Volatile
     var startTimeoutMs: Long = 5_000L
+
+    /**
+     * 调试入口开关（design D6 双重保护）。
+     *
+     * 默认取 [BuildConfig.DEBUG]，单测可注入以便覆盖 release 语义；为 false 时
+     * [simulateMatch] 直接拒绝，即使被误调用也不会注入命中。
+     */
+    @Volatile
+    var debugEnabled: () -> Boolean = { BuildConfig.DEBUG }
+
+    /** 模拟命中使用独立编号空间（9001 起），避免与真实识别索引混用。 */
+    private val simulatedIndex = AtomicInteger(9_000)
+
+    /** 模拟命中注入结果（调试入口用）。 */
+    sealed class SimulateResult {
+        /** 命中已被接受并进入既有编排链路。 */
+        data class Accepted(val target: DetectionTarget) : SimulateResult()
+
+        /** 前置条件不满足或调试开关关闭；状态未发生任何变化。 */
+        data class Rejected(val reason: String) : SimulateResult()
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observing = AtomicBoolean(false)
@@ -246,6 +273,52 @@ object RecognitionManager {
         publishStage(RecognitionStage.MATCHED)
         Log.i(TAG, "match accepted: ${target.dedupKey} label=${target.label}")
         onMatch(target)
+    }
+
+    /**
+     * 仅调试包使用的模拟命中注入（design D2/D3/D4/D5）。
+     *
+     * 只伪造「AI 识别到目标」这一步，后续暂停航线、拍照、取点、落点、恢复全部走既有链路；
+     * 不经过 [recognitionPort]，因此不要求 AutoSensing 已开启，但仍复用既有前置探测、去重与
+     * [RecognitionStage.MATCHED] 发布逻辑。必须在主线程调用（入口为 UI 按钮）。
+     *
+     * @param kind 模拟目标类别，默认人形目标。
+     * @return 接受时返回本次使用的目标；拒绝时给出可读原因且不改变任何状态。
+     */
+    fun simulateMatch(kind: TargetKind = TargetKind.PERSON): SimulateResult {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            return reject("Must be called on the main thread")
+        }
+        if (!debugEnabled()) return reject("Not a debug build")
+        val probe = statusProbe ?: return reject("Recognition probe is not connected")
+        readyFailureReason(probe)?.let { return reject(it) }
+        if (RouteController.routeState.value != RouteState.EXECUTING) {
+            return reject("Route is not executing")
+        }
+        if (inFlightMatch) return reject("A match is already in flight")
+
+        var target = DetectionTarget(simulatedIndex.incrementAndGet(), kind, "simulated")
+        var attempts = 0
+        while (isTargetRecorded(target) && attempts < MAX_SIMULATE_ATTEMPTS) {
+            target = DetectionTarget(simulatedIndex.incrementAndGet(), kind, "simulated")
+            attempts++
+        }
+        if (isTargetRecorded(target)) return reject("No free simulated target index")
+        (RouteController.matchGate(target) as? MatchGate.Reject)?.let { gate ->
+            publishFailure(RecognitionFailureCategory.NOT_READY, gate.reason)
+            return reject(gate.reason)
+        }
+
+        inFlightMatch = true
+        publishStage(RecognitionStage.MATCHED)
+        Log.i(TAG, "[SIMULATED] match accepted: ${target.dedupKey} label=${target.label}")
+        onMatch(target)
+        return SimulateResult.Accepted(target)
+    }
+
+    private fun reject(reason: String): SimulateResult {
+        Log.i(TAG, "[SIMULATED] match rejected: $reason")
+        return SimulateResult.Rejected(reason)
     }
 
     private fun endRecognition() {

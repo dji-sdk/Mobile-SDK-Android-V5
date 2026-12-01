@@ -7,7 +7,6 @@
     <string name="badge_registered">已注册</string>
     <string name="badge_unregistered">未注册</string>
 
-    <!-- 国家码 Demo -->
     <string name="badge_country_code_prefix">国家码：%1$s</string>
 
     <!-- 模块名称 -->
@@ -21,7 +20,7 @@
     <string name="module_key">Key Manager</string>
     <string name="module_file_transfer">文件传输</string>
     <string name="module_pipeline">MOP 数据管道</string>
-    <string name="module_camera_stream">相机码流</string>
+    <string name="module_camera_stream">多路视频解码</string>
     <string name="module_area_code">国家码</string>
     <string name="module_language">语言设置</string>
     <string name="module_remote_control">遥控器控制</string>
@@ -29,6 +28,7 @@
     <string name="module_intelligent">智能识别</string>
     <string name="module_modeling">建模</string>
     <string name="module_media_task">媒体文件任务</string>
+    <string name="module_simulator">模拟器</string>
     <string name="module_link">连接入口</string>
 
     <!-- 模块说明 -->
@@ -40,9 +40,9 @@
     <string name="desc_navigate">控制 Pilot 跳转到指定页面（首页/地图/航线列表/相册等）。</string>
     <string name="desc_waypoint">KMZ 文件推送到 Pilot/飞机，支持任务控制、断点续飞和状态订阅。</string>
     <string name="desc_key">DJI Key-Value 通道，支持 getValue/setValue/listen/performAction。</string>
-    <string name="desc_file_transfer">上传插件文件到插件私有目录或 Pilot 日志目录。当前 SDK 不支持删除。</string>
+    <string name="desc_file_transfer">在插件私有目录或 Pilot 日志目录上传、查询和删除插件文件。</string>
     <string name="desc_pipeline">建立与飞机的 MOP 数据管道，支持连接/读写/分块大数据传输。</string>
-    <string name="desc_camera_stream">订阅指定通道的相机码流帧数据回调。</string>
+    <string name="desc_camera_stream">多路相机码流同屏解码显示，支持镜头切换、码流开关与优先级、YUV 抓帧与码率设置。</string>
     <string name="desc_area_code">查询和更新国家码，支持国家码变更订阅。</string>
     <string name="desc_language">获取 Pilot APP 当前语言，订阅语言切换变更事件。</string>
     <string name="desc_remote_control">切换 Pilot 主画面的主相机（指定 ComponentIndexType）。</string>
@@ -50,6 +50,7 @@
     <string name="desc_intelligent">设置截帧模式、订阅自动识别目标通知、下载截帧文件。</string>
     <string name="desc_modeling">订阅建模任务状态，将建模结果文件导出到公共目录。</string>
     <string name="desc_media_task">浏览相机媒体文件、加载预览图、断点下载原文件、读取 XMP 与解析热成像照片。</string>
+    <string name="desc_simulator">使用自定义经纬度与国家码启动或关闭飞机模拟器，并实时查看飞行状态。</string>
     <string name="desc_link">SDK 初始化与 Pilot 服务端连接状态订阅（已在主界面集成）。</string>
 
     <string name="demo_status_done">已实现</string>
@@ -76,6 +77,7 @@
     <string name="btn_view_effect">查看效果</string>
     <string name="switch_live_stream_ar">Pilot直播带AR (setLiveStreamAREnabled)</string>
     <string name="btn_back_to_plugin_app">返回插件 APP</string>
+    <string name="btn_back_to_pilot">返回 Pilot</string>
     <string name="label_reference_code">封装类：%1$s\n参考代码：%2$s</string>
     <string name="label_reference_interface">接口类：%1$s\n参考代码：%2$s</string>
 
@@ -88,6 +90,7 @@
     <string name="demo_card_state">02 组件状态</string>
     <string name="demo_card_style">03 组件样式</string>
     <string name="demo_card_style_02">02 组件样式</string>
+    <string name="demo_card_scenario">03 业务场景</string>
 
     <!-- Drawer 样本演示文案：公共 -->
     <string name="demo_custom_color">自定义颜色</string>
@@ -125,6 +128,7 @@
     <string name="demo_text_truncate">文本信息内容多，截断处理不展示全部内容</string>
     <string name="demo_text_wrap">文本信息内容多，折行展示全部信息</string>
     <string name="demo_text_scroll">这是一些文本信息，文本信息内容多，可滚动展示信息\n第2行\n第3行\n第4行\n第5行</string>
+    <string name="demo_text_marquee">这是一段走马灯文本，内容很长，会在单行内水平滚动显示完整内容。</string>
     <string name="demo_text_richtext"><![CDATA[电量: <font color="%1$s"><b>%2$d%%</b></font>，动作: <font color="%3$s"><b><u><big>降落</big></u></b></font>]]></string>
     <string name="demo_text_state_normal">文本正常态</string>
     <string name="demo_text_state_disabled">文本置灰态</string>
@@ -231,6 +235,18 @@
     <string name="demo_list_success_desc">这是一个成功图标</string>
     <string name="demo_list_fail_desc">这是一个失败图标</string>
 
+    <!-- ListView Drawer: LogCat 业务场景 -->
+    <string name="demo_list_logcat">LogCat</string>
+    <string name="demo_list_logcat_line">%1$s %2$s/%3$s: %4$s</string>
+    <string name="demo_list_logcat_auto_on">滚底开</string>
+    <string name="demo_list_logcat_auto_off">滚底关</string>
+    <string name="demo_list_logcat_msg_1">应用 onCreate</string>
+    <string name="demo_list_logcat_msg_2">SDK 初始化成功</string>
+    <string name="demo_list_logcat_msg_3">设备已连接</string>
+    <string name="demo_list_logcat_msg_4">图传已开启</string>
+    <string name="demo_list_logcat_msg_5">电量已更新</string>
+    <string name="demo_list_logcat_msg_6">云台校准完成</string>
+
     <!-- RemoteViewPage 悬浮窗导航栏标题 -->
     <string name="comp_nav_layout">布局</string>
     <string name="comp_nav_text">文本</string>
@@ -256,7 +272,7 @@
     <string name="ar_radar_title">雷达</string>
     <string name="ar_radar_desc">AR 雷达扫描范围</string>
     <string name="ar_projection_title">投射控制</string>
-    <string name="ar_projection_desc">当前 SDK 不支持分码流 AR 投射控制，显示和隐藏按钮已禁用。</string>
+    <string name="ar_projection_desc">控制本插件 AR 在指定码流上的投射</string>
     <string name="ar_hint_select">请选择左侧 AR 元素</string>
 
     <!-- AR 悬浮窗导航栏标题 -->
@@ -460,7 +476,7 @@
     <string name="map_center_mode_call_success">已调用 setMapCenterMode，模式=%1$s，等待状态回调…</string>
     <string name="map_center_mode_call_failed">setMapCenterMode(%1$s) 失败：%2$s</string>
     <!-- 状态回显 / 通用 -->
-    <string name="map_state_header">[地图状态] ready=%1$s  zoom=%2$.2f</string>
+    <string name="map_state_header">[地图状态] ready=%1$s  zoom=%2$.2f  center=(%3$.6f, %4$.6f)  mode=%5$s</string>
     <string name="map_not_ready">地图未就绪（请先进入飞行界面）</string>
 
     <!-- 菜单分组 -->
@@ -550,27 +566,18 @@
     <string name="map_btn_element_update">更新</string>
     <string name="map_btn_element_delete">删除</string>
     <string name="map_btn_element_toggle_ar">AR 显隐</string>
-    <string name="map_element_already_added">本 Sample 已拥有全部类型元素，请查询或删除以管理目标</string>
+    <string name="map_element_already_added">已新增，请先删除</string>
     <string name="map_element_add_first">请先新增</string>
     <string name="map_element_insert_success">已新增 %1$s</string>
     <string name="map_element_query_result">查询结果：%1$d 个元素</string>
     <string name="map_element_update_success">已将 %1$s 更新为绿色</string>
     <string name="map_element_delete_success">已删除 %1$s</string>
-    <string name="map_element_ar_hidden">隐藏 AR 注记：请求已提交</string>
-    <string name="map_element_ar_shown">显示 AR 注记：请求已提交</string>
-    <string name="map_element_store_failed">归属 ID 保存失败，请检查本地存储</string>
-    <string name="map_element_disconnected">连接已断开，待处理请求已清理，归属 ID 保留以便重试</string>
-    <string name="map_element_timeout">15 秒内未收到回调，结果未知，保留以便重试</string>
-    <string name="map_element_creation_pending">创建结果未知，该类型保持未决，收到真实回调前禁止重复新增</string>
-    <string name="map_element_owned_found">已恢复本 Sample 归属的远端元素对象</string>
-    <string name="map_element_owned_pending">查询暂未包含归属 ID，保留归属，请再次查询后重试</string>
-    <string name="map_element_query_invalid">查询未返回有效快照，保留归属 ID</string>
-    <string name="map_element_delete_submitted">删除请求已获回执，等待查询确认</string>
-    <string name="map_element_delete_unconfirmed">最多 3 次查询内未双次确认删除，归属 ID 保留以便重试</string>
+    <string name="map_element_ar_hidden">AR 注记已隐藏</string>
+    <string name="map_element_ar_shown">AR 注记已显示</string>
 
     <!-- 文件传输 Demo -->
     <string name="file_transfer_destination_title">01 目标位置</string>
-    <string name="file_transfer_action_desc">选择目标目录后上传本地文件。当前 SDK 不支持删除。</string>
+    <string name="file_transfer_action_desc">选择目标目录后，上传本地文件或选择远端文件删除。</string>
     <string name="file_transfer_selected_destination">目标位置：%1$s</string>
     <string name="file_transfer_upload">上传</string>
     <string name="file_transfer_delete">删除</string>
@@ -677,7 +684,6 @@
     <string name="media_load_failed">加载失败</string>
     <string name="media_select_hint">请在左侧选择一个媒体文件</string>
     <string name="media_selected_count">已选：%1$d</string>
-    <string name="media_selected_mark">&#10003;</string>
     <string name="media_file_meta">%1$s · %2$s</string>
 
     <!-- 文件详情 -->
@@ -688,7 +694,6 @@
     <string name="media_download">下载原文件</string>
     <string name="media_cancel_download">取消下载</string>
     <string name="media_download_progress_speed">进度：%1$d%%  速度：%2$s/s</string>
-    <string name="media_download_received_speed">文件大小未知 · 已接收：%1$s  速度：%2$s/s</string>
     <string name="media_xmp_file">文件 XMP</string>
     <string name="media_xmp_custom">文件自定义信息</string>
     <string name="media_xmp_pull">读取 XMP</string>
@@ -696,10 +701,18 @@
     <string name="media_thermal_parse">解析热成像</string>
     <string name="media_thermal_result">最高：%1$.1f℃  最低：%2$.1f℃  辐射率：%3$.2f  环境温度：%4$.1f℃  时间：%5$s</string>
 
+    <!-- 本地播放：播放已完整下载的 MP4/MOV，纯本地解码，不经过 SDK -->
+    <string name="media_play_local_video">播放本地视频</string>
+    <string name="media_pause_local_video">暂停</string>
+    <string name="media_video_time_zero">00:00</string>
+    <string name="media_local_video_not_downloaded">请先完整下载该视频再播放</string>
+    <string name="media_local_video_unsupported_type">仅支持播放 MP4/MOV，红外视频无法本地播放</string>
+    <string name="media_local_video_play_failed">本地播放失败：设备可能不支持该视频的编码或分辨率</string>
+
     <!-- 受限能力 -->
     <string name="media_delete_unavailable">删除</string>
-    <string name="media_video_unavailable">播放视频</string>
-    <string name="media_capability_limit">REMOTE 模式下不支持删除与视频播放，本演示中已禁用。</string>
+    <string name="media_video_unavailable">播放视频（机上回放）</string>
+    <string name="media_capability_limit">REMOTE 模式下不支持删除与机上视频回放，本演示中已禁用。已完整下载到本地的 MP4/MOV，可点击上方预览区中央的播放按钮播放。</string>
     <string name="media_reference">IMediaManager · MediaTaskDemoViewModel</string>
 
     <!-- 结果与提示 -->
@@ -722,4 +735,246 @@
     <string name="media_thermal_need_download">请先完整下载原文件</string>
     <string name="media_take_photo_success">已触发拍照</string>
     <string name="media_format_storage_success">已请求格式化 SD 卡</string>
+
+    <!-- 模拟器 Demo -->
+    <string name="module_simulator_status_label">模拟器状态</string>
+    <string name="module_simulator_latitude_hint">纬度</string>
+    <string name="module_simulator_longitude_hint">经度</string>
+    <string name="module_simulator_gps_hint">卫星数（0-20）</string>
+    <string name="module_simulator_area_code_hint">国家码</string>
+    <string name="module_simulator_enable">打开飞行模拟器</string>
+    <string name="module_simulator_disable">关闭飞行模拟器</string>
+    <string name="module_simulator_set_area_code">更新国家码</string>
+    <string name="module_simulator_quick_area">快速选择模拟地区</string>
+    <string name="module_simulator_latitude_invalid">纬度非法，请输入 [-90, 90] 范围内的数值</string>
+    <string name="module_simulator_longitude_invalid">经度非法，请输入 [-180, 180] 范围内的数值</string>
+    <string name="module_simulator_gps_invalid">卫星数非法，请输入 [0, 20] 范围内的整数</string>
+    <string name="module_simulator_start_success">模拟器已开启</string>
+    <string name="module_simulator_start_failed">模拟器开启失败</string>
+    <string name="module_simulator_stop_success">模拟器已关闭</string>
+    <string name="module_simulator_stop_failed">模拟器关闭失败</string>
+    <string name="module_simulator_area_code_success">国家码已更新</string>
+    <string name="module_simulator_area_code_failed">国家码更新失败</string>
+    <string name="module_simulator_area_china">中国</string>
+    <string name="module_simulator_area_usa">美国</string>
+    <string name="module_simulator_area_japan">日本</string>
+    <string name="module_simulator_area_france">法国</string>
+    <string name="module_simulator_area_germany">德国</string>
+    <string name="module_simulator_area_no_fly">禁飞区</string>
+    <string name="module_simulator_area_authorized">授权区</string>
+    <string name="module_simulator_area_enhanced_warning">加强警告区</string>
+    <string name="module_simulator_state_motor_on">电机开启</string>
+    <string name="module_simulator_state_in_the_air">在空中</string>
+    <string name="module_simulator_state_roll">横滚</string>
+    <string name="module_simulator_state_pitch">俯仰</string>
+    <string name="module_simulator_state_yaw">偏航</string>
+    <string name="module_simulator_state_position_x">位置X</string>
+    <string name="module_simulator_state_position_y">位置Y</string>
+    <string name="module_simulator_state_position_z">位置Z</string>
+    <string name="module_simulator_state_latitude">纬度</string>
+    <string name="module_simulator_state_longitude">经度</string>
+
+    <!-- 虚拟摇杆 Demo -->
+    <string name="module_virtual_stick">虚拟摇杆</string>
+    <string name="desc_virtual_stick">使用屏幕摇杆、速度档位、RC 摇杆转发和高级模式控制飞机。</string>
+    <string name="module_virtual_stick_status_label">虚拟摇杆状态</string>
+    <string name="module_virtual_stick_enable">开启虚拟摇杆</string>
+    <string name="module_virtual_stick_disable">关闭虚拟摇杆</string>
+    <string name="module_virtual_stick_speed">设置Stick模式速度级别</string>
+    <string name="module_virtual_stick_use_rc_stick">开始/停止使用遥控摇杆值</string>
+    <string name="module_virtual_stick_advanced_enable">开启虚拟摇杆高级模式</string>
+    <string name="module_virtual_stick_advanced_disable">关闭虚拟摇杆高级模式</string>
+    <string name="module_virtual_stick_set_param">设置虚拟摇杆高级模式参数</string>
+    <string name="module_virtual_stick_send_param">发送虚拟摇杆高级模式参数</string>
+    <string name="module_virtual_stick_takeoff">起飞</string>
+    <string name="module_virtual_stick_landing">降落</string>
+    <string name="module_virtual_stick_joystick_left">左摇杆</string>
+    <string name="module_virtual_stick_joystick_right">右摇杆</string>
+    <string name="module_virtual_stick_param_hint">高级参数 JSON</string>
+    <string name="module_virtual_stick_enable_success">虚拟摇杆已开启</string>
+    <string name="module_virtual_stick_enable_failed">虚拟摇杆开启失败</string>
+    <string name="module_virtual_stick_disable_success">虚拟摇杆已关闭</string>
+    <string name="module_virtual_stick_disable_failed">虚拟摇杆关闭失败</string>
+    <string name="module_virtual_stick_speed_invalid">速度档位非法，请输入 [0.1, 1.0] 范围内的数值</string>
+    <string name="module_virtual_stick_param_invalid">参数 JSON 非法，已保留上一次有效值</string>
+    <string name="module_virtual_stick_takeoff_success">已发送起飞指令</string>
+    <string name="module_virtual_stick_takeoff_failed">起飞指令发送失败</string>
+    <string name="module_virtual_stick_landing_success">已发送降落指令</string>
+    <string name="module_virtual_stick_landing_failed">降落指令发送失败</string>
+    <string name="module_virtual_stick_state_speed_level">速度档位</string>
+    <string name="module_virtual_stick_state_use_rc_stick">使用 RC 摇杆作为虚拟摇杆</string>
+    <string name="module_virtual_stick_state_enabled">虚拟摇杆是否开启</string>
+    <string name="module_virtual_stick_state_authority_owner">当前控制权归属</string>
+    <string name="module_virtual_stick_state_change_reason">控制权变更原因</string>
+    <string name="module_virtual_stick_state_rc_stick_value">RC 摇杆值</string>
+    <string name="module_virtual_stick_state_advanced_mode">虚拟摇杆高级模式是否开启</string>
+    <string name="module_virtual_stick_state_advanced_param">虚拟摇杆高级模式参数</string>
+    <string name="module_virtual_stick_disconnect_action_failed">断连保护注册失败，未启用虚拟摇杆</string>
+    <string name="module_virtual_stick_not_connected">服务未连接，禁止启用虚拟摇杆</string>
+    <string name="module_virtual_stick_server_state_label">服务连接状态</string>
+    <string name="module_virtual_stick_server_connected">已连接</string>
+    <string name="module_virtual_stick_server_disconnected">未连接</string>
+    <string name="module_virtual_stick_simulator_status_label">模拟器状态</string>
+
+    <!-- 多路视频解码 Demo -->
+    <string name="module_camera_stream_connected">已连接</string>
+    <string name="module_camera_stream_disconnected">未连接</string>
+    <string name="module_camera_stream_scale">缩放方式</string>
+    <string name="module_camera_stream_scale_center_crop">居中裁剪</string>
+    <string name="module_camera_stream_scale_center_inside">居中适应</string>
+    <string name="module_camera_stream_scale_fix_xy">拉伸铺满</string>
+    <string name="module_camera_stream_lens">镜头</string>
+    <string name="module_camera_stream_vision_assist_on">关闭辅助视觉</string>
+    <string name="module_camera_stream_vision_assist_off">开启辅助视觉</string>
+    <string name="module_camera_stream_vision_direction">辅助方向</string>
+    <string name="module_camera_stream_enable_on">关闭码流</string>
+    <string name="module_camera_stream_enable_off">开启码流</string>
+    <string name="module_camera_stream_priority">码流优先级</string>
+    <string name="module_camera_stream_priority_low">低</string>
+    <string name="module_camera_stream_priority_medium">中</string>
+    <string name="module_camera_stream_priority_high">高</string>
+    <string name="module_camera_stream_priority_highest">最高</string>
+    <string name="module_camera_stream_capture_yuv">抓取 YUV</string>
+    <string name="module_camera_stream_yuv_dialog_title">选择 YUV 格式</string>
+    <string name="module_camera_stream_yuv_format_i420">YUV420 (i420)</string>
+    <string name="module_camera_stream_yuv_format_i444">YUV444 (i444)</string>
+    <string name="module_camera_stream_yuv_format_nv21">NV21</string>
+    <string name="module_camera_stream_yuv_format_yuy2">YUY2</string>
+    <string name="module_camera_stream_yuv_format_rgba">RGBA</string>
+    <string name="module_camera_stream_raw_start">开始保存裸码流</string>
+    <string name="module_camera_stream_raw_stop">停止保存裸码流</string>
+    <string name="module_camera_stream_bitrate">编码码率</string>
+    <string name="module_camera_stream_bitrate_hint">码流编码码率（bps）</string>
+    <string name="module_camera_stream_bitrate_set">设置</string>
+    <string name="module_camera_stream_bitrate_get">读取</string>
+    <string name="module_camera_stream_camera_mode">相机模式</string>
+    <string name="module_camera_stream_camera_mode_photo">拍照</string>
+    <string name="module_camera_stream_camera_mode_video">录像</string>
+    <string name="module_camera_stream_capability_checking">能力正在确认中，尚未确认成功。</string>
+    <string name="module_camera_stream_no_camera">暂无可用相机，正在等待 Pilot 码流服务。</string>
+    <string name="module_camera_stream_capture_started">已开始保存裸码流：%1$s</string>
+    <string name="module_camera_stream_capture_stopped">已停止保存裸码流：%1$s</string>
+    <string name="module_camera_stream_capture_already_running">裸码流保存已在进行中，请先停止</string>
+    <string name="module_camera_stream_capture_not_running">裸码流保存未开始，请先开始</string>
+    <string name="module_camera_stream_frame_saved">YUV 帧已保存：%1$s</string>
+    <string name="module_camera_stream_save_failed">帧保存失败</string>
+    <string name="module_camera_stream_vision_assist_success">辅助视觉已更新</string>
+    <string name="module_camera_stream_vision_assist_failed">辅助视觉更新失败</string>
+    <string name="module_camera_stream_vision_direction_success">辅助方向已更新</string>
+    <string name="module_camera_stream_vision_direction_failed">辅助方向更新失败</string>
+    <string name="module_camera_stream_bitrate_success">码率已设置并通过回读确认</string>
+    <string name="module_camera_stream_bitrate_unconfirmed">码率已设置但回读不一致，未确认成功</string>
+    <string name="module_camera_stream_bitrate_invalid">码率非法，请输入正整数</string>
+    <string name="module_camera_stream_camera_name_unknown">未知相机</string>
+
+    <!-- 直播管理 Demo -->
+    <string name="module_livestream">直播管理</string>
+    <string name="desc_livestream">管理 RTMP/RTSP/GB28181/Agora 直播配置与启停，并查看实时码率、丢包等状态。</string>
+    <string name="module_livestream_connected">已连接</string>
+    <string name="module_livestream_disconnected">未连接</string>
+    <string name="module_livestream_protocol">协议</string>
+    <string name="module_livestream_protocol_rtmp">RTMP</string>
+    <string name="module_livestream_protocol_rtsp">RTSP</string>
+    <string name="module_livestream_protocol_gb28181">GB28181</string>
+    <string name="module_livestream_protocol_agora">Agora</string>
+    <string name="module_livestream_start">开始</string>
+    <string name="module_livestream_stop">停止</string>
+    <string name="module_livestream_show_local">显示本地</string>
+    <string name="module_livestream_hide_local">隐藏本地</string>
+    <string name="module_livestream_camera">相机</string>
+    <string name="module_livestream_quality">画质</string>
+    <string name="module_livestream_quality_sd">标清</string>
+    <string name="module_livestream_quality_hd">高清</string>
+    <string name="module_livestream_quality_full_hd">超清</string>
+    <string name="module_livestream_quality_original">原画</string>
+    <string name="module_livestream_camera_scale">预览缩放</string>
+    <string name="module_livestream_live_scale">直播缩放</string>
+    <string name="module_livestream_scale_fix_xy">拉伸铺满</string>
+    <string name="module_livestream_scale_center_crop">居中裁剪</string>
+    <string name="module_livestream_scale_center_inside">居中适应</string>
+    <string name="module_livestream_bitrate">码率</string>
+    <string name="module_livestream_bitrate_auto">自动</string>
+    <string name="module_livestream_bitrate_manual">手动</string>
+    <string name="module_livestream_bitrate_value_format">%1$d vbbs</string>
+    <string name="module_livestream_state_idle">空闲</string>
+    <string name="module_livestream_state_starting">启动中…</string>
+    <string name="module_livestream_state_streaming">直播中</string>
+    <string name="module_livestream_state_stopping">停止中…</string>
+    <string name="module_livestream_state_error">错误</string>
+    <string name="module_livestream_status_format">fps=%1$s vbps=%2$s 丢包=%3$s 缓存=%4$s rtt=%5$s\n直播=%6$s 源=%7$s 源帧率=%8$s</string>
+    <string name="module_livestream_waiting_stats">直播已启动，等待统计</string>
+    <string name="module_livestream_error_format">错误：%1$s</string>
+    <string name="module_livestream_start_success">直播已开始</string>
+    <string name="module_livestream_start_failed">直播开始失败</string>
+    <string name="module_livestream_confirm">确定</string>
+    <string name="module_livestream_cancel">取消</string>
+    <string name="module_livestream_input_empty">请填写所有字段</string>
+    <string name="module_livestream_port_invalid">端口必须为整数</string>
+    <string name="module_livestream_rtmp_title">RTMP 配置</string>
+    <string name="module_livestream_rtsp_title">RTSP 配置</string>
+    <string name="module_livestream_gb28181_title">GB28181 配置</string>
+    <string name="module_livestream_agora_title">Agora 配置</string>
+    <string name="module_livestream_hint_rtmp_url">RTMP 地址</string>
+    <string name="module_livestream_hint_rtsp_username">RTSP 用户名</string>
+    <string name="module_livestream_hint_rtsp_password">RTSP 密码</string>
+    <string name="module_livestream_hint_rtsp_port">RTSP 端口</string>
+    <string name="module_livestream_hint_rtsp_misb">启用 MISB（KLV 元数据）</string>
+    <string name="module_livestream_hint_gb_server_ip">GB28181 服务器 IP</string>
+    <string name="module_livestream_hint_gb_server_port">GB28181 服务器端口</string>
+    <string name="module_livestream_hint_gb_server_id">GB28181 服务器 ID</string>
+    <string name="module_livestream_hint_gb_agent_id">GB28181 代理 ID</string>
+    <string name="module_livestream_hint_gb_channel">GB28181 通道</string>
+    <string name="module_livestream_hint_gb_local_port">GB28181 本地端口</string>
+    <string name="module_livestream_hint_gb_password">GB28181 密码</string>
+    <string name="module_livestream_hint_agora_channel_id">Agora 频道 ID</string>
+    <string name="module_livestream_hint_agora_token">Agora token</string>
+    <string name="module_livestream_hint_agora_uid">Agora UID</string>
+
+    <!-- AEC 示例 -->
+    <string name="module_aec">AEC 模型投射</string>
+    <string name="desc_aec">演示 AecManager 的模型导入、查询、删除、投射和监听接口。</string>
+    <string name="aec_back">返回</string>
+    <string name="aec_select_file">选择 AEC ZIP</string>
+    <string name="aec_no_file_selected">未选择文件</string>
+    <string name="aec_copying">正在复制所选文件…</string>
+    <string name="aec_progress">进度：%1$.0f%%</string>
+    <string name="aec_card_import_title">01 导入 AEC ZIP</string>
+    <string name="aec_card_projection_title">02 投射与模型</string>
+    <string name="aec_card_capability_title">03 AEC 能力</string>
+    <string name="aec_card_snapshot_title">04 当前投射状态</string>
+    <string name="aec_card_console_title">05 控制台</string>
+    <string name="aec_model_name_hint">modelName（全局唯一）</string>
+    <string name="aec_import">导入</string>
+    <string name="aec_model_list">模型</string>
+    <string name="aec_refresh">查询模型</string>
+    <string name="aec_camera_target">目标相机</string>
+    <string name="aec_offset_x">offsetX</string>
+    <string name="aec_offset_y">offsetY</string>
+    <string name="aec_offset_z">offsetZ</string>
+    <string name="aec_start">开始投射</string>
+    <string name="aec_update">更新参数</string>
+    <string name="aec_stop">停止投射</string>
+    <string name="aec_remove">删除模型</string>
+    <string name="aec_server_state">服务：%1$s</string>
+    <string name="aec_server_connected">已连接</string>
+    <string name="aec_server_disconnected">未连接</string>
+    <string name="aec_capability_unknown">等待 AEC 能力信息</string>
+    <string name="aec_capability_format">maxConcurrentProjectionCount：%1$d</string>
+    <string name="aec_snapshot_empty">当前无投射中的模型</string>
+    <string name="aec_snapshot_expired">连接已断开，显示最后已知状态；不代表 Pilot 投射已停止。</string>
+    <string name="aec_status_starting">STARTING（正在启动投射）</string>
+    <string name="aec_status_projecting">PROJECTING（请求已接受，不保证已显示首帧）</string>
+    <string name="aec_status_stopping">STOPPING（正在停止投射）</string>
+    <string name="aec_status_unknown">UNKNOWN（未知）</string>
+    <string name="aec_import_confirm_title">模型已存在</string>
+    <string name="aec_import_confirm_message">同名导入将覆盖已有的全局模型 "%1$s"，是否继续？</string>
+    <string name="aec_remove_confirm_title">删除模型</string>
+    <string name="aec_remove_confirm_message">是否从 Pilot 删除模型 "%1$s"？若正在投射请先停止。</string>
+    <string name="aec_confirm">继续</string>
+    <string name="aec_cancel">取消</string>
+    <string name="aec_toast_copy_failed">读取或复制所选 AEC ZIP 失败</string>
+    <string name="aec_toast_no_file">请先选择 AEC ZIP</string>
+    <string name="aec_toast_name_required">请输入模型名称</string>
+    <string name="aec_toast_offset_invalid">offsetX / offsetY / offsetZ 必须为有限数值</string>
+    <string name="aec_reference">IAecManager · AecDemoViewModel</string>
 </resources>

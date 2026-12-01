@@ -6,9 +6,10 @@ import com.dji.open.pilot.plugin.R
  * 地图控件演示模块的用例类型枚举。
  * 每个类型对应悬浮窗中的一个 Tab 页和 Demo 页左侧菜单的一项。
  *
- * 当前可用菜单按能力域分为两组（见 MapMenuAdapter）：
+ * 菜单按能力域分为三组（见 MapMenuAdapter）：
  * - 地图控件：WIDGET / BATCH / LAYER —— 均操作 MapWidget（插件自绘、可交互、可分层）
  * - 地图元素：ELEMENT —— 操作 MapElement（Pilot 原生地图/AR 渲染）
+ * - 地图视图：ZOOM / CENTER_MODE —— 手动飞行地图的视图控制
  *
  * 地图状态监听（addMapStateListener/removeMapStateListener）不作为独立用例，
  * 进入 Demo 悬浮窗即常开监听，退出即注销，回调实时回显在每个用例结果卡片顶部。
@@ -78,9 +79,4 @@ enum class MapCaseType(
         "sampleitem/mapmanager/drawing/MapCenterModeDrawer.kt",
         listOf(R.drawable.preview_map_center)
     );
-
-    companion object {
-        /** Demo 菜单、悬浮窗绘制和前后切换共用的可用用例及顺序。 */
-        val VISIBLE_CASES: List<MapCaseType> = listOf(WIDGET, BATCH, LAYER, ELEMENT)
-    }
 }

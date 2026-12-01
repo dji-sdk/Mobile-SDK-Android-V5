@@ -31,7 +31,7 @@ For development tasks, AI proposes a plan and waits for your approval before imp
 
 ### 2. Download the installer
 
-Download the [OPW 1.0.0 installer](open-pilot-wizard-installer-1.0.0.zip): open the file page and use the raw-file download option to save the ZIP locally. If you have cloned this repository, use `open-pilot-wizard-installer-1.0.0.zip` in this directory directly; no additional download is needed.
+Download the [OPW 1.0.1 installer](open-pilot-wizard-installer-1.0.1.zip): open the file page and use the raw-file download option to save the ZIP locally. If you have cloned this repository, use `open-pilot-wizard-installer-1.0.1.zip` in this directory directly; no additional download is needed.
 
 ### 3. Ask AI to install OPW
 

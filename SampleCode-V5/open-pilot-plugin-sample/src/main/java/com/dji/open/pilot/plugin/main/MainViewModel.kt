@@ -9,16 +9,23 @@ import com.dji.open.pilot.plugin.R
 import com.dji.open.pilot.plugin.main.DemoStatus
 import com.dji.open.pilot.plugin.main.ModuleItem
 import com.dji.open.pilot.plugin.sampleitem.remoteviewpage.RemoteViewPageDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.aec.AecDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.armanager.ARDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.cameradrawing.CameraDrawingDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.camerastream.MultiCameraStreamDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.dialogmanager.DialogDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.filetransfer.FileTransferDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.framesync.FrameSyncDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.keymanager.KeyDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.livestream.LiveStreamDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.mapmanager.MapDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.mediatask.MediaTaskDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.navigatemanager.NavigateDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.waypoint.WaypointDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.intelligentflight.IntelligentFlightDemoActivity
 import com.dji.open.pilot.plugin.sampleitem.pipeline.PipelineDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.simulator.SimulatorDemoActivity
+import com.dji.open.pilot.plugin.sampleitem.virtualstick.VirtualStickDemoActivity
 import com.dji.open.pilot.plugin.common.drawing.DrawingContext
 import com.dji.open.pilot.plugin.common.drawing.FloatingWindowOwner
 import com.dji.open.pilot.plugin.common.data.SharedDataManager
@@ -198,10 +205,14 @@ class MainViewModel : ViewModel() {
         ModuleItem(R.drawable.ic_module_drawing,  "ICameraViewDrawingManager",  R.string.module_camera_drawing,    R.string.desc_camera_drawing,    status = DemoStatus.DONE, demoClass = CameraDrawingDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_navigate, "INavigateManager",           R.string.module_navigate,          R.string.desc_navigate,          status = DemoStatus.DONE, demoClass = NavigateDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "IWaypointMissionManager",    R.string.module_waypoint,          R.string.desc_waypoint,          status = DemoStatus.DONE, demoClass = WaypointDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "IIntelligentFlightManager",  R.string.module_intelligent_flight, R.string.desc_intelligent_flight, status = DemoStatus.DONE, demoClass = IntelligentFlightDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "IKeyManager",                R.string.module_key,               R.string.desc_key,               status = DemoStatus.DONE, demoClass = KeyDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "IFileTransferManager",       R.string.module_file_transfer,     R.string.desc_file_transfer,     status = DemoStatus.DONE, demoClass = FileTransferDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "IRemotePipelineManager",     R.string.module_pipeline,          R.string.desc_pipeline,          status = DemoStatus.DONE, demoClass = PipelineDemoActivity::class.java),
-        ModuleItem(R.drawable.ic_module_default,  "ICameraStreamManager",       R.string.module_camera_stream,     R.string.desc_camera_stream,     status = DemoStatus.TODO),
+        ModuleItem(R.drawable.ic_module_default,  "ICameraStreamManager",       R.string.module_camera_stream,     R.string.desc_camera_stream,     status = DemoStatus.DONE, demoClass = MultiCameraStreamDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "ICameraStreamManager",       R.string.module_frame_sync,        R.string.desc_frame_sync,        status = DemoStatus.DONE, demoClass = FrameSyncDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "ILiveStreamManager",         R.string.module_livestream,        R.string.desc_livestream,        status = DemoStatus.DONE, demoClass = LiveStreamDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "IAecManager",                R.string.module_aec,               R.string.desc_aec,               status = DemoStatus.DONE, demoClass = AecDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "IRemoteAreaCodeManager",     R.string.module_area_code,         R.string.desc_area_code,         status = DemoStatus.TODO),
         ModuleItem(R.drawable.ic_module_default,  "IRemoteServerConfigManager", R.string.module_language,          R.string.desc_language,          status = DemoStatus.TODO),
         ModuleItem(R.drawable.ic_module_default,  "IRemoteControlManager",      R.string.module_remote_control,    R.string.desc_remote_control,    status = DemoStatus.TODO),
@@ -209,6 +220,8 @@ class MainViewModel : ViewModel() {
         ModuleItem(R.drawable.ic_module_default,  "IPilotIntelligentManager",   R.string.module_intelligent,       R.string.desc_intelligent,       status = DemoStatus.TODO),
         ModuleItem(R.drawable.ic_module_default,  "IPilotModelingManager",      R.string.module_modeling,          R.string.desc_modeling,          status = DemoStatus.TODO),
         ModuleItem(R.drawable.ic_module_media_task, "IJNIMediaTaskManager", R.string.module_media_task, R.string.desc_media_task, status = DemoStatus.DONE, demoClass = MediaTaskDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "IKeyManager / IRemoteAreaCodeManager", R.string.module_simulator, R.string.desc_simulator, status = DemoStatus.DONE, demoClass = SimulatorDemoActivity::class.java),
+        ModuleItem(R.drawable.ic_module_default,  "KeyManager / VirtualStickManager", R.string.module_virtual_stick, R.string.desc_virtual_stick, status = DemoStatus.DONE, demoClass = VirtualStickDemoActivity::class.java),
         ModuleItem(R.drawable.ic_module_default,  "RemoteLinkManager",          R.string.module_link,              R.string.desc_link,              status = DemoStatus.TODO)
     )
 }

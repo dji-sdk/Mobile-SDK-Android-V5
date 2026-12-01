@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ar_interaction_failed">Element uploaded, but click listener registration failed: %1$s</string>
+    <string name="ar_interaction_event">[%1$s] CLICK\nElement ID: %2$s</string>
+    <string name="ar_point_selection_busy">Point selection/deletion is updating. Try again shortly.</string>
+    <string name="ar_point_selection_failed">Point selection update failed: %1$s</string>
+    <string name="ar_operation_busy">An operation is in progress. Try again shortly.</string>
+</resources>

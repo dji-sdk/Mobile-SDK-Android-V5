@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-flight media preparation copy. The same key lives in values-zh-rCN/fw_media_prepare_strings.xml. -->
+<resources>
+  <string name="fw_media_prepare_failed">Camera media prep failed. No wayline was started. Check and retry.</string>
+  <string name="fw_wayline_start_failed">Wayline start failed. Check the aircraft state and retry.</string>
+  <string name="fw_start_failed_home_point">Aircraft has no home point yet. Wait for GPS and retry.</string>
+  <string name="fw_start_failed_gps">GPS signal is weak or invalid. Wait for positioning and retry.</string>
+  <string name="fw_start_failed_state">Current aircraft or wayline state does not allow starting.</string>
+  <string name="fw_start_failed_battery">Battery too low to start the wayline.</string>
+  <string name="fw_start_failed_limits">Wayline exceeds limits or was stopped by obstacle sensing.</string>
+</resources>

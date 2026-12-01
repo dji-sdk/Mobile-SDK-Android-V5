@@ -15,7 +15,7 @@ import dji.v5.ux.util.RemoteViewColors
  *
  * Card 01 — 组件类型：
  *   - 基础文本：普通 / 下划线 / 删除线 / 加粗 / 色彩
- *   - 特殊类型：单行 / 截断 / 折行 / 可滚动
+ *   - 特殊类型：单行 / 截断 / 折行 / 可滚动 / 走马灯
  *
  * Card 02 — 组件状态：
  *   - 文字禁用态：正常态对比 + 置灰态
@@ -108,14 +108,24 @@ object TextViewDrawer {
             setVerticalScrollable(true)
         }, ctx.marginParam(6, 2, 6, 2))
 
-        // HTML 文案兼容示例：5.20.1 在客户端解析后以纯文本下发，不保留内联样式。
-        // 保留资源模板及参数，语言切换时重新格式化并刷新电量与动作文本。
+        // 走马灯：单行 + MARQUEE，内容超长时在单行内水平滚动展示
+        typeCard.addToRemote(helper.createText().apply {
+            setTextByResId(R.string.demo_text_marquee)
+            setWidth(RemoteView.MATCH_PARENT); setHeight(RemoteView.WRAP_CONTENT)
+            setSingleLine(true)
+            setEllipsize(EllipsizeType.MARQUEE)
+        }, ctx.marginParam(6, 2, 6, 2))
+
+        // 富文本：单个 TextView 内混排多种样式（作业状态快照）
+        // 方案二：文案以 HTML 存于 strings.xml（CDATA 包裹），样式内联在标签中，
+        // 渲染端用 Html.fromHtml 解析。样式值/数值用占位符，支持动态传参 + 多语言自动刷新。
+        // 此处演示动态颜色：电量色随告警态动态传入，语言切换时用新语言模板重建。
         typeCard.addToRemote(helper.createText().apply {
             setRichTextByResId(
                 R.string.demo_text_richtext,
-                "#E41F29",   // %1$s 模板颜色参数，纯文本降级后不显示颜色
+                "#E41F29",   // %1$s 电量颜色（告警红，可根据电量动态计算）
                 15,          // %2$d 电量数值
-                "#1890FF"    // %3$s 模板颜色参数，纯文本降级后不显示颜色
+                "#1890FF"    // %3$s 动作颜色（蓝）
             )
             setWidth(RemoteView.MATCH_PARENT); setHeight(RemoteView.WRAP_CONTENT)
         }, ctx.marginParam(6, 2, 6, 2))

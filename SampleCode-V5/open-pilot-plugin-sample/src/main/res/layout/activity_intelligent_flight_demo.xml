@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="36dp"
+        android:background="@color/top_bar_bg" android:gravity="center_vertical" android:paddingHorizontal="12dp">
+        <ImageView android:id="@+id/tv_back" android:layout_width="32dp" android:layout_height="match_parent"
+            android:contentDescription="@string/if_back" android:padding="6dp" android:src="@drawable/icon_back" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="center" android:text="@string/module_intelligent_flight" android:textColor="@color/top_bar_title"
+            android:textSize="15sp" android:textStyle="bold" />
+        <View android:layout_width="32dp" android:layout_height="1dp" />
+    </LinearLayout>
+    <!-- Original frag_intelligent_flight_page: same 15/85 split and button grouping/order. -->
+    <androidx.constraintlayout.widget.ConstraintLayout android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:background="@color/white">
+        <androidx.core.widget.NestedScrollView android:id="@+id/button_list" android:layout_width="0dp"
+            android:layout_height="0dp" android:background="@color/white"
+            app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" app:layout_constraintWidth_percent="0.15">
+            <androidx.constraintlayout.widget.ConstraintLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <Button android:id="@+id/btn_show_map" style="@style/IntelligentFlightButton" android:text="@string/if_show_map"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toTopOf="parent" />
+                <Button android:id="@+id/btn_show_fpv" style="@style/IntelligentFlightButton" android:text="@string/if_show_fpv"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_show_map" />
+                <Button android:id="@+id/btn_hide_msg" style="@style/IntelligentFlightButton" android:text="@string/if_hide_msg"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_show_fpv" />
+                <Button android:id="@+id/btn_start_auto_sensing" style="@style/IntelligentFlightButton" android:text="@string/if_start_auto"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_hide_msg" />
+                <Button android:id="@+id/btn_stop_auto_sensing" style="@style/IntelligentFlightButton" android:text="@string/if_stop_auto"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_auto_sensing" />
+                <Button android:id="@+id/btn_select_intelligent_model" style="@style/IntelligentFlightButton" android:text="@string/if_select_model"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_stop_auto_sensing" />
+                <Button android:id="@+id/btn_select_camera" style="@style/IntelligentFlightButton" android:text="@string/if_select_camera"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_select_intelligent_model" />
+                <Button android:id="@+id/btn_select_lens" style="@style/IntelligentFlightButton" android:text="@string/if_select_lens"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_select_camera" />
+                <View android:id="@+id/line" style="@style/IntelligentFlightDivider" app:layout_constraintTop_toBottomOf="@id/btn_select_lens" />
+                <Button android:id="@+id/btn_start_spotlight_for_industry" style="@style/IntelligentFlightButton" android:text="@string/if_spotlight_industry"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/line" />
+                <Button android:id="@+id/btn_enter_spotlight_mode" style="@style/IntelligentFlightButton" android:text="@string/if_enter_spotlight"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_spotlight_for_industry" />
+                <Button android:id="@+id/btn_exit_spotlight_mode" style="@style/IntelligentFlightButton" android:text="@string/if_exit_spotlight"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_enter_spotlight_mode" />
+                <Button android:id="@+id/btn_start_spotlight_for_consume" style="@style/IntelligentFlightButton" android:text="@string/if_spotlight_consume"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_exit_spotlight_mode" />
+                <Button android:id="@+id/btn_stop_spotlight" style="@style/IntelligentFlightButton" android:text="@string/if_stop_spotlight"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_spotlight_for_consume" />
+                <Button android:id="@+id/btn_select_auto_target" style="@style/IntelligentFlightButton" android:text="@string/if_select_auto_target"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_stop_spotlight" />
+                <Button android:id="@+id/btn_confirm_target" style="@style/IntelligentFlightButton" android:text="@string/if_confirm_target"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_select_auto_target" />
+                <View android:id="@+id/line_0" style="@style/IntelligentFlightDivider" app:layout_constraintTop_toBottomOf="@id/btn_confirm_target" />
+                <Button android:id="@+id/btn_start_poi_mission_for_industry" style="@style/IntelligentFlightButton" android:text="@string/if_poi_industry"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/line_0" />
+                <Button android:id="@+id/btn_start_poi_mission_for_consume" style="@style/IntelligentFlightButton" android:text="@string/if_poi_consume"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_poi_mission_for_industry" />
+                <Button android:id="@+id/btn_stop_poi_mission" style="@style/IntelligentFlightButton" android:text="@string/if_stop_poi"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_poi_mission_for_consume" />
+                <Button android:id="@+id/btn_update_poi_mission_target" style="@style/IntelligentFlightButton" android:text="@string/if_update_poi"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_stop_poi_mission" />
+                <Button android:id="@+id/btn_lock_poi_circular_velocity" style="@style/IntelligentFlightButton" android:text="@string/if_lock_velocity"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_update_poi_mission_target" />
+                <Button android:id="@+id/btn_lock_poi_gimbal_pitch" style="@style/IntelligentFlightButton" android:text="@string/if_lock_pitch"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_lock_poi_circular_velocity" />
+                <Button android:id="@+id/btn_set_poi_circle_speed" style="@style/IntelligentFlightButton" android:text="@string/if_circle_speed"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_lock_poi_gimbal_pitch" />
+                <View android:id="@+id/line_1" style="@style/IntelligentFlightDivider" app:layout_constraintTop_toBottomOf="@id/btn_set_poi_circle_speed" />
+                <Button android:id="@+id/btn_start_fly_to_mission" style="@style/IntelligentFlightButton" android:text="@string/if_start_fly_to"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/line_1" />
+                <Button android:id="@+id/btn_stop_fly_to_mission" style="@style/IntelligentFlightButton" android:text="@string/if_stop_fly_to"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_fly_to_mission" />
+                <Button android:id="@+id/btn_update_fly_to_mission" style="@style/IntelligentFlightButton" android:text="@string/if_update_fly_to"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_stop_fly_to_mission" />
+                <Button android:id="@+id/btn_set_fly_to_mode" style="@style/IntelligentFlightButton" android:text="@string/if_fly_to_mode"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_update_fly_to_mission" />
+                <Button android:id="@+id/btn_set_fly_to_height" style="@style/IntelligentFlightButton" android:text="@string/if_fly_to_height"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_set_fly_to_mode" />
+                <View android:id="@+id/line_2" style="@style/IntelligentFlightDivider" app:layout_constraintTop_toBottomOf="@id/btn_set_fly_to_height" />
+                <Button android:id="@+id/btn_start_smart_track" style="@style/IntelligentFlightButton" android:text="@string/if_start_track"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/line_2" />
+                <Button android:id="@+id/btn_stop_smart_track" style="@style/IntelligentFlightButton" android:text="@string/if_stop_track"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_start_smart_track" />
+                <Button android:id="@+id/btn_select_smart_track_index" style="@style/IntelligentFlightButton" android:text="@string/if_track_index"
+                    app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/btn_stop_smart_track"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </androidx.core.widget.NestedScrollView>
+        <!-- Map is declared before foreground controls so Add Point remains touchable. -->
+        <dji.v5.ux.map.MapWidget android:id="@+id/map_widget" android:layout_width="0dp" android:layout_height="0dp"
+            app:layout_constraintStart_toEndOf="@id/button_list" app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
+        <SurfaceView android:id="@+id/sv_camera" android:layout_width="0dp" android:layout_height="0dp" android:visibility="invisible"
+            app:layout_constraintStart_toEndOf="@id/button_list" app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
+        <com.dji.open.pilot.plugin.sampleitem.intelligentflight.AutoSensingOverlayView android:id="@+id/over_layer_view"
+            android:layout_width="0dp" android:layout_height="0dp" android:visibility="invisible" android:clickable="false" android:focusable="false"
+            app:layout_constraintStart_toEndOf="@id/button_list" app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toBottomOf="parent" />
+        <ToggleButton android:id="@+id/waypoint_add" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_margin="3dp" android:textOn="@string/if_close_add" android:textOff="@string/if_add_point"
+            android:background="@drawable/wp_sample_toggle" android:textColor="@color/white" android:textSize="12sp"
+            app:layout_constraintStart_toEndOf="@id/button_list" app:layout_constraintTop_toTopOf="parent" />
+        <com.dji.open.pilot.plugin.sampleitem.intelligentflight.IntelligentFlightStatusView android:id="@+id/intelligent_flight_info_tv"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:maxWidth="500dp"
+            android:maxLines="30" android:scrollbars="vertical" android:textColor="#FF0000" android:textSize="10sp"
+            android:clickable="false" android:focusable="false" android:background="@android:color/transparent"
+            app:layout_constraintStart_toEndOf="@id/waypoint_add" app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</LinearLayout>

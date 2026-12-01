@@ -15,6 +15,7 @@ android {
             abiFilters 'arm64-v8a'
         }
         manifestPlaceholders = [API_KEY: project.findProperty("OPEN_PLUGIN_SAMPLE_API_KEY") ?: ""]
+        manifestPlaceholders["MAPLIBRE_TOKEN"] = project.findProperty("MAPLIBRE_TOKEN") ?: ""
     }
 
     compileOptions {
@@ -101,6 +102,7 @@ android {
         // 此处不能再源码依赖，否则类重复冲突
 
         implementation deps.appcompat
+        implementation deps.activity
         implementation deps.constraintLayout
         implementation deps.aacCommon
         implementation deps.aacRuntime

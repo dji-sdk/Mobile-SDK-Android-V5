@@ -1,5 +1,6 @@
 package dji.sample.flighttask.manager
 
+import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import dji.sample.flighttask.FlightTaskApplication
@@ -10,8 +11,12 @@ import dji.sample.flighttask.data.RequestHandle
 import dji.sample.flighttask.data.ResultCallback
 import dji.sample.flighttask.data.WaylineProgress
 import dji.sample.flighttask.data.WaylineState
+import dji.sdk.keyvalue.key.FlightControllerKey
+import dji.sdk.keyvalue.key.KeyTools
+import dji.sdk.keyvalue.value.flightcontroller.FlightMode
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
+import dji.v5.manager.KeyManager
 import dji.v5.manager.aircraft.waypoint3.WaylineExecutingInfoListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionExecuteStateListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
@@ -29,6 +34,61 @@ import java.util.concurrent.Executors
  * 命令结果通过 [ResultCallback] 返回；[state] 和 [progress] 只描述持续的航线状态。
  */
 object WaylineManager {
+
+    private const val TAG = "WaylineManager"
+
+    /**
+     * 「不宜中断航线」的飞行阶段集合。
+     *
+     * 设计意图：飞控只在飞机已离地并进入航线飞行后才接受航线中断。真机实测：任务被接受后约
+     * 1.5 s 飞机仍在地面（`MOTOR_START`）时调用暂停，飞控返回 `CANNOT_BREAK_WAYLINE_IN_CUR_STATE`；
+     * 飞机进入航线飞行（`WAYPOINT`）后同一命令立即被接受。悬浮窗据此决定是否给出可点的「暂停」入口。
+     */
+    private val pauseBlockedFlightModes = setOf(
+        FlightMode.MOTOR_START,
+        FlightMode.TAKE_OFF_READY,
+        FlightMode.AUTO_TAKE_OFF,
+        FlightMode.AUTO_LANDING,
+        FlightMode.FORCE_LANDING,
+        FlightMode.ATTI_LANDING,
+        FlightMode.GO_HOME,
+    )
+
+    private val mutablePauseBlockedByFlightPhase = MutableLiveData(false)
+
+    /**
+     * 飞机是否处于「不宜中断航线」的飞行阶段（地面 / 起飞 / 降落 / 返航）。
+     *
+     * 能力契约：语义为**否定式**——仅在明确收到 [pauseBlockedFlightModes] 内的飞行模式时为 `true`；
+     * Key 未推送、取值为 null 或未知时保持 `false`。这样新信号不达时不会把悬浮窗的暂停能力整体
+     * 移除（最多退回改动前的行为）。线程安全：由 Key 回调线程写入，经 `postValue` 投递到主线程。
+     */
+    val pauseBlockedByFlightPhase: LiveData<Boolean> = mutablePauseBlockedByFlightPhase
+
+    /** 飞行模式 Key；订阅 holder 为 `WaylineManager` 自身（该 holder 名下仅此一个订阅）。 */
+    private val flightModeKey = KeyTools.createKey(FlightControllerKey.KeyFlightMode)
+
+    @Volatile
+    private var lastLoggedFlightMode: FlightMode? = null
+
+    @Volatile
+    private var lastLoggedMissionState: WaypointMissionExecuteState? = null
+
+    /**
+     * 飞行阶段监听器（字段持有便于 [release] 精确取消；禁止匿名对象注册）。
+     *
+     * 只在取值变化时打日志，避免刷屏；不涉及敏感信息。
+     */
+    private val flightModeListener = CommonCallbacks.KeyListener<FlightMode> { _, value ->
+        if (value != lastLoggedFlightMode) {
+            lastLoggedFlightMode = value
+            Log.i(TAG, "flight mode changed: $value")
+        }
+        val blocked = value != null && value in pauseBlockedFlightModes
+        if (mutablePauseBlockedByFlightPhase.value != blocked) {
+            mutablePauseBlockedByFlightPhase.postValue(blocked)
+        }
+    }
 
     private val mutableState = MutableLiveData(WaylineState.IDLE)
     val state: LiveData<WaylineState> = mutableState
@@ -69,6 +129,12 @@ object WaylineManager {
     private var downloadRequest: RequestHandle? = null
 
     private val missionStateListener = WaypointMissionExecuteStateListener { sdkState ->
+        // 原始状态是本工程诊断链路的关键证据：塌缩后的 WaylineState 无法表达飞控真实阶段，
+        // 缺这行日志时只能靠外部 logcat 反推（本次故障即如此）。
+        if (sdkState != lastLoggedMissionState) {
+            lastLoggedMissionState = sdkState
+            Log.i(TAG, "waypoint mission state changed: $sdkState")
+        }
         mutableState.postValue(sdkState.toAppState())
     }
 
@@ -105,6 +171,8 @@ object WaylineManager {
         missionManager.init()
         missionManager.addWaypointMissionExecuteStateListener(missionStateListener)
         missionManager.addWaylineExecutingInfoListener(executingInfoListener)
+        // 飞行阶段订阅与航线监听器同点注册；release() 内用同一 holder 成对取消。
+        KeyManager.getInstance().listen(flightModeKey, this, false, flightModeListener)
         listenersRegistered = true
     }
 
@@ -134,7 +202,10 @@ object WaylineManager {
         val routePath = route.substringBefore('?').substringBefore('#')
         val fileName = routePath.substringAfterLast('/')
         if (!fileName.endsWith(".kmz") || fileName.length == 4) {
-            failPreparation(IllegalArgumentException("Wayline file must use the lowercase .kmz extension: $fileName"), callback)
+            failPreparation(
+                IllegalArgumentException("Wayline file must use the lowercase .kmz extension: $fileName"),
+                callback,
+            )
             return
         }
 
@@ -191,15 +262,15 @@ object WaylineManager {
             return
         }
         // 与 WayPointV3 Sample 一致：启动时显式传入 KMZ 中解析出的 wayline ID。
-        missionManager.startMission(name, selectedWaylineIds, completionCallback(callback))
+        missionManager.startMission(name, selectedWaylineIds, completionCallback("startMission", callback))
     }
 
     fun pause(callback: ResultCallback<Unit>? = null) {
-        missionManager.pauseMission(completionCallback(callback))
+        missionManager.pauseMission(completionCallback("pauseMission", callback))
     }
 
     fun resume(callback: ResultCallback<Unit>? = null) {
-        missionManager.resumeMission(completionCallback(callback))
+        missionManager.resumeMission(completionCallback("resumeMission", callback))
     }
 
     fun stop(callback: ResultCallback<Unit>? = null) {
@@ -208,7 +279,7 @@ object WaylineManager {
             callback?.onFailure(IllegalStateException("No prepared wayline to stop"))
             return
         }
-        missionManager.stopMission(name, completionCallback(callback))
+        missionManager.stopMission(name, completionCallback("stopMission", callback))
     }
 
     fun queryBreakPoint(callback: ResultCallback<BreakPointInfo>) {
@@ -242,7 +313,7 @@ object WaylineManager {
             callback?.onFailure(IllegalStateException("No prepared wayline to resume"))
             return
         }
-        missionManager.startMission(name, breakPointInfo, completionCallback(callback))
+        missionManager.startMission(name, breakPointInfo, completionCallback("resumeMission(breakPoint)", callback))
     }
 
     @Synchronized
@@ -253,6 +324,8 @@ object WaylineManager {
         if (listenersRegistered) {
             missionManager.removeWaypointMissionExecuteStateListener(missionStateListener)
             missionManager.removeWaylineExecutingInfoListener(executingInfoListener)
+            // 精确取消本 holder 名下的飞行模式订阅（不使用任何 clearAll*）。
+            KeyManager.getInstance().cancelListen(this)
             listenersRegistered = false
         }
         currentJob = null
@@ -266,6 +339,10 @@ object WaylineManager {
         mutableState.postValue(WaylineState.IDLE)
         mutableProgress.postValue(WaylineProgress())
         mutableError.postValue(null)
+        // 飞行阶段信号与日志去重基线随监听器一起废弃：断连后旧值不得残留。
+        lastLoggedFlightMode = null
+        lastLoggedMissionState = null
+        mutablePauseBlockedByFlightPhase.postValue(false)
     }
 
     private fun parseAndPush(file: File, generation: Long, callback: ResultCallback<Unit>?) {
@@ -346,13 +423,21 @@ object WaylineManager {
         override fun onFailure(error: IDJIError) = onFailure.invoke(error.asThrowable())
     }
 
-    private fun completionCallback(callback: ResultCallback<Unit>?) =
+    /**
+     * 命令回调包装：打印命令结果后转发。
+     *
+     * 设计意图：`onSuccess` 只代表命令被**接受**，日志因此用 accepted 表述，避免与业务终态混淆；
+     * 失败时打印完整 `IDJIError`（errorCode / innerCode / description / hint），供现场归因。
+     */
+    private fun completionCallback(operation: String, callback: ResultCallback<Unit>?) =
         object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
+                Log.i(TAG, "$operation accepted")
                 callback?.onSuccess(Unit)
             }
 
             override fun onFailure(error: IDJIError) {
+                Log.w(TAG, "$operation failed: $error")
                 callback?.onFailure(error.asThrowable())
             }
         }
@@ -390,8 +475,12 @@ object WaylineManager {
         -> WaylineState.IDLE
     }
 
+    /**
+     * 把 SDK 错误转成带类型的航线失败异常：保留完整 `IDJIError` 与错误码，
+     * 供上层做可读文案映射；消息文本与类型均保持与既有行为兼容。
+     */
     private fun IDJIError.asThrowable() =
-        IllegalStateException("${errorCode()}: ${description()}")
+        WaylineFailure(errorCode(), this, "${errorCode()}: ${description()}")
 
     private fun md5(file: File): String {
         val digest = MessageDigest.getInstance("MD5")

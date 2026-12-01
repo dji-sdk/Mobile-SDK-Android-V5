@@ -3,310 +3,109 @@ package dji.sampleV5.aircraft.models
 import android.R
 import android.content.Context
 import android.widget.ArrayAdapter
+import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import dji.sampleV5.aircraft.data.FlightControlState
 import dji.sampleV5.aircraft.data.MissionUploadStateInfo
-import dji.sdk.keyvalue.key.DJIKey
-import dji.sdk.keyvalue.key.FlightControllerKey
-import dji.sdk.keyvalue.key.KeyTools
-import dji.sdk.keyvalue.value.common.LocationCoordinate2D
-import dji.sdk.keyvalue.value.common.Velocity3D
-import dji.sdk.wpmz.value.mission.WaylineExitOnRCLostAction
-import dji.sdk.wpmz.value.mission.WaylineFinishedAction
-import dji.sdk.keyvalue.value.flightcontroller.FlightMode
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import dji.v5.common.callback.CommonCallbacks
-import dji.v5.common.error.IDJIError
-import dji.v5.common.utils.RxUtil
-import dji.v5.et.create
-import dji.v5.et.get
-import dji.v5.manager.KeyManager
 import dji.v5.manager.aircraft.waypoint3.WaylineExecutingInfoListener
 import dji.v5.manager.aircraft.waypoint3.WaypointActionListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionExecuteStateListener
-import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
 import dji.v5.manager.aircraft.waypoint3.model.BreakPointInfo
 import dji.v5.manager.areacode.AreaCode
 import dji.v5.manager.areacode.AreaCodeManager
 import dji.v5.utils.common.ContextUtil
 import dji.v5.utils.common.DjiSharedPreferencesManager
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
-import io.reactivex.rxjava3.core.Flowable
-import io.reactivex.rxjava3.disposables.Disposable
+import dji.v5.ux.flight.waypoint.WaypointMissionModel
 
-
-/**
- * @author feel.feng
- * @time 2022/02/27 10:10 上午
- * @description:
- */
+/** Sample compatibility facade. Map preferences/adapters remain Sample-owned UI concerns. */
 class WayPointV3VM : DJIViewModel() {
+    val missionModel = WaypointMissionModel()
+    private val uploadStateMediator = MediatorLiveData<MissionUploadStateInfo>().apply {
+        addSource(missionModel.missionUploadState) { upload ->
+            value = upload?.let { MissionUploadStateInfo(it.tips, it.updateProgress, it.error) }
+        }
+    }
+    private val flightStateMediator = MediatorLiveData<FlightControlState>().apply {
+        addSource(missionModel.flightControlState) { aircraft ->
+            value = aircraft?.let {
+                FlightControlState(it.longitude, it.latitude, it.head, it.height, it.distance, it.speed, it.homeLocation)
+            }
+        }
+    }
+    val missionUploadState: MutableLiveData<MissionUploadStateInfo> = uploadStateMediator
+    val flightControlState: MutableLiveData<FlightControlState> = flightStateMediator
+    val files get() = missionModel.files
     val RadToDeg = 57.295779513082321
-    val missionUploadState = MutableLiveData<MissionUploadStateInfo>()
+    var compassHeadKey
+        get() = missionModel.telemetry.compassHeadKey
+        set(value) { missionModel.telemetry.compassHeadKey = value }
+    var altitudeKey
+        get() = missionModel.telemetry.altitudeKey
+        set(value) { missionModel.telemetry.altitudeKey = value }
+    var flightSpeed
+        get() = missionModel.telemetry.flightSpeed
+        set(value) { missionModel.telemetry.flightSpeed = value }
+    var flightMode
+        get() = missionModel.telemetry.flightMode
+        set(value) { missionModel.telemetry.flightMode = value }
 
-    val flightControlState = MutableLiveData<FlightControlState>()
-    var compassHeadKey: DJIKey<Double> = FlightControllerKey.KeyCompassHeading.create()
-    var altitudeKey: DJIKey<Double> = FlightControllerKey.KeyAltitude.create()
-    var flightSpeed: DJIKey<Velocity3D> = FlightControllerKey.KeyAircraftVelocity.create()
-    var flightMode : DJIKey<FlightMode> = FlightControllerKey.KeyFlightMode.create()
+    fun pushKMZFileToAircraft(missionPath: String) = missionModel.pushKMZFileToAircraft(missionPath)
+    fun startMission(missionId: String, callback: CommonCallbacks.CompletionCallback) =
+        missionModel.gateway.startMission(missionId, callback)
+    fun startMission(missionId: String, waylineIDs: List<Int>, callback: CommonCallbacks.CompletionCallback) =
+        missionModel.gateway.startMission(missionId, waylineIDs, callback)
+    fun startMission(missionId: String, breakPointInfo: BreakPointInfo, callback: CommonCallbacks.CompletionCallback) =
+        missionModel.gateway.startMission(missionId, breakPointInfo, callback)
+    fun pauseMission(callback: CommonCallbacks.CompletionCallback) = missionModel.gateway.pauseMission(callback)
+    fun resumeMission(callback: CommonCallbacks.CompletionCallback) = missionModel.gateway.resumeMission(callback)
+    fun resumeMission(breakPointInfo: BreakPointInfo, callback: CommonCallbacks.CompletionCallback) =
+        missionModel.gateway.resumeMission(breakPointInfo, callback)
+    fun stopMission(missionID: String, callback: CommonCallbacks.CompletionCallback) =
+        missionModel.gateway.stopMission(missionID, callback)
+    fun queryBreakPointInfoFromAircraft(missionId: String, callback: CommonCallbacks.CompletionCallbackWithParam<BreakPointInfo>) =
+        missionModel.gateway.queryBreakPointInfoFromAircraft(missionId, callback)
+    fun addMissionStateListener(listener: WaypointMissionExecuteStateListener) = missionModel.gateway.addMissionStateListener(listener)
+    fun removeMissionStateListener(listener: WaypointMissionExecuteStateListener) = missionModel.gateway.removeMissionStateListener(listener)
+    fun removeAllMissionStateListener() = missionModel.gateway.removeAllMissionStateListener()
+    fun addWaylineExecutingInfoListener(listener: WaylineExecutingInfoListener) = missionModel.gateway.addWaylineExecutingInfoListener(listener)
+    fun removeWaylineExecutingInfoListener(listener: WaylineExecutingInfoListener) = missionModel.gateway.removeWaylineExecutingInfoListener(listener)
+    fun clearAllWaylineExecutingInfoListener() = missionModel.gateway.clearAllWaylineExecutingInfoListener()
+    fun addWaypointActionListener(listener: WaypointActionListener) = missionModel.gateway.addWaypointActionListener(listener)
+    fun removeWaypointActionListener(listener: WaypointActionListener) = missionModel.gateway.removeWaypointActionListener(listener)
+    fun clearAllWaypointActionListener() = missionModel.gateway.clearAllWaypointActionListener()
+    fun listenFlightControlState() = missionModel.telemetry.listenFlightControlState()
+    fun cancelListenFlightControlState() = missionModel.telemetry.cancelListenFlightControlState()
+    fun getAvailableWaylineIDs(missionPath: String) = missionModel.gateway.getAvailableWaylineIDs(missionPath)
+    fun isLocationValid(latitude: Double, longitude: Double) = missionModel.telemetry.isLocationValid(latitude, longitude)
+    fun calculateDistance(latA: Double, lngA: Double, latB: Double, lngB: Double) =
+        missionModel.telemetry.calculateDistance(latA, lngA, latB, lngB)
+    fun getFlightMode() = missionModel.telemetry.getFlightMode()
 
-
-    fun pushKMZFileToAircraft(missionPath: String) {
-        WaypointMissionManager.getInstance().pushKMZFileToAircraft(missionPath, object :
-            CommonCallbacks.CompletionCallbackWithProgress<Double> {
-            override fun onProgressUpdate(progress: Double) {
-                missionUploadState.value = MissionUploadStateInfo(updateProgress = progress)
-                refreshMissionState()
-            }
-
-            override fun onSuccess() {
-                missionUploadState.value = MissionUploadStateInfo(tips = "Mission Upload Success")
-                refreshMissionState()
-            }
-
-            override fun onFailure(error: IDJIError) {
-                missionUploadState.value = MissionUploadStateInfo(error = error)
-                refreshMissionState()
-            }
-
-        })
+    override fun onCleared() {
+        uploadStateMediator.removeSource(missionModel.missionUploadState)
+        flightStateMediator.removeSource(missionModel.flightControlState)
+        missionModel.cleanup()
+        super.onCleared()
     }
 
-    private fun refreshMissionState() {
-        missionUploadState.postValue(missionUploadState.value)
-    }
-
-    fun startMission(
-        missionId: String,
-        waylineIDs: List<Int>,
-        callback: CommonCallbacks.CompletionCallback
-    ) {
-        WaypointMissionManager.getInstance().startMission(missionId, waylineIDs, callback)
-    }
-
-    fun startMission(
-        missionId: String,
-        breakPointInfo: BreakPointInfo,
-        callback: CommonCallbacks.CompletionCallback
-    ) {
-        WaypointMissionManager.getInstance().startMission(missionId, breakPointInfo, callback)
-    }
-
-    fun pauseMission(callback: CommonCallbacks.CompletionCallback) {
-        WaypointMissionManager.getInstance().pauseMission(callback)
-    }
-
-    fun resumeMission(callback: CommonCallbacks.CompletionCallback) {
-        WaypointMissionManager.getInstance().resumeMission(callback)
-    }
-
-    fun resumeMission(
-        breakPointInfo: BreakPointInfo,
-        callback: CommonCallbacks.CompletionCallback
-    ) {
-        WaypointMissionManager.getInstance().resumeMission(breakPointInfo, callback)
-    }
-
-    fun stopMission(missionID: String, callback: CommonCallbacks.CompletionCallback) {
-        WaypointMissionManager.getInstance().stopMission(missionID, callback)
-    }
-
-    fun addMissionStateListener(listener: WaypointMissionExecuteStateListener) {
-        WaypointMissionManager.getInstance().addWaypointMissionExecuteStateListener(listener)
-    }
-
-    fun removeMissionStateListener(listener: WaypointMissionExecuteStateListener) {
-        WaypointMissionManager.getInstance().removeWaypointMissionExecuteStateListener(listener)
-    }
-
-    fun removeAllMissionStateListener() {
-        WaypointMissionManager.getInstance().clearAllWaypointMissionExecuteStateListener()
-    }
-
-    fun addWaylineExecutingInfoListener(listener: WaylineExecutingInfoListener) {
-        WaypointMissionManager.getInstance().addWaylineExecutingInfoListener(listener)
-    }
-
-    fun removeWaylineExecutingInfoListener(listener: WaylineExecutingInfoListener) {
-        WaypointMissionManager.getInstance().removeWaylineExecutingInfoListener(listener)
-    }
-
-    fun clearAllWaylineExecutingInfoListener() {
-        WaypointMissionManager.getInstance().clearAllWaylineExecutingInfoListener()
-    }
-
-    fun addWaypointActionListener(listener: WaypointActionListener) {
-        WaypointMissionManager.getInstance().addWaypointActionListener(listener)
-    }
-
-    fun clearAllWaypointActionListener() {
-        WaypointMissionManager.getInstance().clearAllWaypointActionListener()
-    }
-
-    fun listenFlightControlState(): Disposable {
-        return Flowable.combineLatest(
-            RxUtil
-                .addListener(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this)
-                .observeOn(AndroidSchedulers.mainThread()),
-            RxUtil
-                .addListener(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this)
-                .observeOn(AndroidSchedulers.mainThread())
-        ) { homelocation: LocationCoordinate2D?, aircraftLocation: LocationCoordinate2D? ->
-            if (homelocation == null || aircraftLocation == null) {
-                return@combineLatest
-            }
-            val height = getHeight()
-            val distance = calculateDistance(
-                homelocation.latitude,
-                homelocation.longitude,
-                aircraftLocation.latitude,
-                aircraftLocation.longitude
-            )
-            val heading = getHeading()
-            val speed3D = getSpeed()
-            val x = speed3D.getX()
-            val y = speed3D.getY()
-            val speed = Math.sqrt((x * x + y * y))
-            flightControlState.value = FlightControlState(
-                aircraftLocation.longitude,
-                aircraftLocation.latitude,
-                distance = distance,
-                height = height,
-                head = heading,
-                speed = speed,
-                homeLocation = homelocation
-            )
-            refreshFlightControlState()
-        }.subscribe()
-    }
-
-    fun isLocationValid(latitude: Double, longitude: Double): Boolean {
-        return latitude > -90 && latitude < 90 && longitude > -180 && longitude < 180 && latitude != 0.0 && longitude != 0.0
-    }
-
-    fun cancelListenFlightControlState() {
-        KeyManager.getInstance().cancelListen(this)
-    }
-
-    fun getAvailableWaylineIDs(missionPath: String): List<Int> {
-        return WaypointMissionManager.getInstance().getAvailableWaylineIDs(missionPath)
-    }
-
-    private fun refreshFlightControlState() {
-        flightControlState.postValue(flightControlState.value)
-    }
-
-
-    fun calculateDistance(
-        latA: Double,
-        lngA: Double,
-        latB: Double,
-        lngB: Double,
-    ): Double {
-        val earthR = 6371000.0
-        val x =
-            Math.cos(latA * Math.PI / 180) * Math.cos(
-                latB * Math.PI / 180
-            ) * Math.cos((lngA - lngB) * Math.PI / 180)
-        val y =
-            Math.sin(latA * Math.PI / 180) * Math.sin(
-                latB * Math.PI / 180
-            )
-        var s = x + y
-        if (s > 1) {
-            s = 1.0
-        }
-        if (s < -1) {
-            s = -1.0
-        }
-        val alpha = Math.acos(s)
-        return alpha * earthR
-    }
-
-    private fun getHeading() = (compassHeadKey.get(0.0)).toFloat()
-
-    private fun getHeight(): Double = (altitudeKey.get(0.0))
-
-    private fun getSpeed(): Velocity3D = flightSpeed.get(Velocity3D(0.0, 0.0, 0.0))
-
-    fun getFlightMode() :FlightMode = flightMode.get(FlightMode.UNKNOWN)
-
-    fun isInMainlandChina(): Boolean {
-        return AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.CHINA
-    }
-
-    fun isMacau(): Boolean {
-        return AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.MACAU
-    }
-
-    fun isHongKong(): Boolean {
-        return AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.HONG_KONG
-
-    }
-
-    fun getMapType(context: Context?): Int {
-        return DjiSharedPreferencesManager.getInt(context, "map_selection", 0)
-    }
-
+    fun isInMainlandChina() = AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.CHINA
+    fun isMacau() = AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.MACAU
+    fun isHongKong() = AreaCodeManager.getInstance().areaCode.areaCodeEnum == AreaCode.HONG_KONG
+    fun getMapType(context: Context?) = DjiSharedPreferencesManager.getInt(context, "map_selection", 0)
     fun saveMapType(context: Context?, pos: Int) {
         DjiSharedPreferencesManager.putInt(context, "map_selection", pos)
     }
 
-    fun getMapSpinnerAdapter(): ArrayAdapter<String> {
-        return if (isGoogleMapsSupported()) {
-            ArrayAdapter<String>(
-                ContextUtil.getContext(),
-                R.layout.simple_spinner_dropdown_item,
-                ContextUtil.getContext().resources.getStringArray(
-                    dji.sampleV5.aircraft.R.array.maps_array_all
-                )
-            )
-        } else {
-            ArrayAdapter<String>(
-                ContextUtil.getContext(),
-                R.layout.simple_spinner_dropdown_item,
-                ContextUtil.getContext().resources.getStringArray(
-                    dji.sampleV5.aircraft.R.array.maps_array
-                )
-            )
-        }
-    }
+    fun getMapSpinnerAdapter(): ArrayAdapter<String> = ArrayAdapter(
+        ContextUtil.getContext(), R.layout.simple_spinner_dropdown_item,
+        ContextUtil.getContext().resources.getStringArray(
+            if (isGoogleMapsSupported()) dji.sampleV5.aircraft.R.array.maps_array_all else dji.sampleV5.aircraft.R.array.maps_array
+        )
+    )
 
-    fun isGoogleMapsSupported(): Boolean {
-        val googleApiAvailability = GoogleApiAvailability.getInstance()
-        val resultCode =
-            googleApiAvailability.isGooglePlayServicesAvailable(ContextUtil.getContext())
-        return resultCode == ConnectionResult.SUCCESS
-    }
-
-}
-data class MissionGlobalModel( var globalSpeed:Double = 5.0,
-                               var finishAction: WaylineFinishedAction = WaylineFinishedAction.GO_HOME,
-                                var lostAction: WaylineExitOnRCLostAction = WaylineExitOnRCLostAction.GO_BACK) {
-    companion object {
-        fun transStringToFinishAction(textStr: String): WaylineFinishedAction {
-            WaylineFinishedAction.values().forEach {
-                if (it.name == textStr) {
-                    return it
-                }
-            }
-            return WaylineFinishedAction.UNKNOWN
-        }
-
-        fun transStringToLostAction(textStr: String): WaylineExitOnRCLostAction {
-            WaylineExitOnRCLostAction.values().forEach {
-                if (it.name == textStr) {
-                    return it
-                }
-            }
-            return WaylineExitOnRCLostAction.UNKNOWN
-        }
-
-        fun transFinishActionToIndex(finishAction: WaylineFinishedAction): Int {
-            return finishAction.value()
-        }
-
-    }
-
+    fun isGoogleMapsSupported(): Boolean = GoogleApiAvailability.getInstance()
+        .isGooglePlayServicesAvailable(ContextUtil.getContext()) == ConnectionResult.SUCCESS
 }

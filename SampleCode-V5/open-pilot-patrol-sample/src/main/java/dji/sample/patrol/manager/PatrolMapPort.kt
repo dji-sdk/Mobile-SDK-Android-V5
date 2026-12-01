@@ -1,9 +1,11 @@
 package dji.sample.patrol.manager
 
+import android.graphics.Color
 import android.util.Log
 import dji.open.pilot.base.manager.OpenLocation
 import dji.open.pilot.base.manager.map.MapDrawerType
 import dji.open.pilot.base.manager.map.MapMarkerOptions
+import dji.open.pilot.base.manager.map.MapMarkerTextConfig
 import dji.open.pilot.base.manager.map.MapPolylineOptions
 import dji.open.pilot.base.manager.map.MapWidget
 import dji.open.pilot.base.manager.map.MapWidgetLayer
@@ -61,6 +63,9 @@ object PilotMapPort : PatrolMapPort {
 
     private const val TAG = "PatrolMap"
 
+    /** 文字标签深灰半透明底：浅色与卫星底图下都能保证白字可读。 */
+    private val TEXT_LABEL_BACKGROUND = 0xCC1F2A37.toInt()
+
     private val manager get() = MapWidgetManager.getInstance()
     private val stateListeners = IdentityHashMap<MapStateListener, IMapStateListener>()
 
@@ -97,6 +102,18 @@ object PilotMapPort : PatrolMapPort {
                 if (iconFileName.isNotBlank()) {
                     setNormalIConFileName(iconFileName)
                     setClickedIConFileName(iconFileName)
+                } else {
+                    // SDK 约定：图标文件名为空且 text 非空时渲染为文字标签；两者都空则没有可绘制内容。
+                    // 这里保证「没有图标也一定看得见」，避免控件创建成功但地图空白。
+                    setTextConfig(
+                        MapMarkerTextConfig().apply {
+                            setText(title)
+                            setTextColor(Color.WHITE)
+                            setTextSize(12f)
+                            setBackgroundColor(TEXT_LABEL_BACKGROUND)
+                            setBold(true)
+                        },
+                    )
                 }
                 setClickable(true)
             }

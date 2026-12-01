@@ -7,6 +7,8 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -44,12 +46,12 @@ class PluginActivity : AppCompatActivity() {
     private val connectionVM: ConnectionVM by globalViewModels()
     private val taskVM: TaskVM by globalViewModels()
 
-    private lateinit var pilotBadge: TextView
-    private lateinit var backendBadge: TextView
     private lateinit var pilotBadgeGroup: View
     private lateinit var pilotDot: View
+    private lateinit var pilotBadge: TextView
     private lateinit var backendBadgeGroup: View
     private lateinit var backendDot: View
+    private lateinit var backendBadge: TextView
     private lateinit var tabButtons: List<Button>
     private var currentTab = TAB_JOB
 
@@ -58,12 +60,12 @@ class PluginActivity : AppCompatActivity() {
         applyImmersiveMode()
         setContentView(R.layout.activity_plugin)
 
-        pilotBadge = findViewById(R.id.tv_pilot_badge)
-        backendBadge = findViewById(R.id.tv_backend_badge)
         pilotBadgeGroup = findViewById(R.id.badge_pilot)
         pilotDot = findViewById(R.id.dot_pilot)
+        pilotBadge = findViewById(R.id.tv_pilot_badge)
         backendBadgeGroup = findViewById(R.id.badge_backend)
         backendDot = findViewById(R.id.dot_backend)
+        backendBadge = findViewById(R.id.tv_backend_badge)
         findViewById<Button>(R.id.btn_back).setOnClickListener { navigateToPilot() }
         findViewById<TextView>(R.id.tv_title).setOnLongClickListener {
             showSimulatorDialog()
@@ -78,11 +80,12 @@ class PluginActivity : AppCompatActivity() {
             button.setOnClickListener { switchTab(index) }
         }
 
-        // 顶部全局栏连接徽标：三态常驻
+        // 顶部全局栏连接徽标：常驻，外观三档（已连接 / 不可用 / 检测中）
         connectionVM.serverState.observe(this) { state ->
             val (textRes, style) = when (state) {
                 ServerState.CONNECTED -> R.string.pilot_connected to BadgeStyle.CONNECTED
                 ServerState.DISCONNECT -> R.string.pilot_disconnected to BadgeStyle.UNAVAILABLE
+                // 不兼容是明确的失败态，按错误外观呈现，比中性灰更容易被注意到。
                 ServerState.INCOMPATIBLE -> R.string.pilot_incompatible to BadgeStyle.UNAVAILABLE
                 else -> R.string.pilot_checking to BadgeStyle.NEUTRAL
             }

@@ -1,23 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/page_bg"
     android:orientation="vertical">
 
-    <!-- TopBar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="36dp"
         android:background="@color/top_bar_bg"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:paddingHorizontal="12dp">
 
         <ImageView
             android:id="@+id/tv_back"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/wp_back"
             android:padding="6dp"
             android:src="@drawable/icon_back" />
 
@@ -33,53 +32,289 @@
 
         <View
             android:layout_width="32dp"
-            android:layout_height="1dp" />
+            android:layout_height="match_parent" />
     </LinearLayout>
 
-    <!-- TopBar 分割线 -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/top_bar_divider" />
-
-    <!-- 主体 -->
-    <FrameLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:background="@color/white">
+
+        <dji.v5.ux.map.MapWidget
+            android:id="@+id/map_widget"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_percent="0.85" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/waypoint_button_list"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@color/white"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_percent="0.15">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="4dp">
+
+                <Button
+                    android:id="@+id/import_pilot"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_import_pilot" />
+
+                <Button
+                    android:id="@+id/btn_mission_upload"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_upload_aircraft" />
+
+                <Button
+                    android:id="@+id/btn_wayline_select"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_select_ids" />
+
+                <Button
+                    android:id="@+id/btn_mission_start"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_start" />
+
+                <Button
+                    android:id="@+id/btn_mission_pause"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_pause" />
+
+                <Button
+                    android:id="@+id/btn_mission_resume"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_resume" />
+
+                <Button
+                    android:id="@+id/btn_mission_query"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_query_bp" />
+
+                <dji.v5.ux.accessory.DescSpinnerCell
+                    android:id="@+id/resumeType"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    app:uxsdk_entries="@array/wp_sample_resume_type" />
+
+                <EditText
+                    android:id="@+id/wp_break_index"
+                    style="@style/WaypointPanelInput"
+                    android:hint="point index"
+                    android:inputType="number"
+                    android:text="0" />
+
+                <EditText
+                    android:id="@+id/wp_break_progress"
+                    style="@style/WaypointPanelInput"
+                    android:hint="break progress"
+                    android:inputType="number|numberDecimal"
+                    android:text="0.0" />
+
+                <Button
+                    android:id="@+id/btn_mission_resume_with_bp"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_resume_bp" />
+
+                <Button
+                    android:id="@+id/btn_breakpoint_resume"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_restart_bp" />
+
+                <Button
+                    android:id="@+id/btn_mission_stop"
+                    style="@style/WaypointSampleButton"
+                    android:text="@string/wp_stop" />
+
+                <dji.v5.ux.accessory.DescSpinnerCell
+                    android:id="@+id/heightmode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    app:uxsdk_entries="@array/wp_sample_height_mode" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
         <LinearLayout
-            android:layout_width="360dp"
+            android:id="@+id/kmz_btn"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_rv_menu_card"
+            android:background="@color/white"
+            android:gravity="center"
             android:orientation="vertical"
-            android:padding="16dp">
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toTopOf="parent">
 
-            <!-- 导入航线 -->
+            <ImageView
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginTop="2dp"
+                android:src="@drawable/wp_sample_kml" />
+
             <TextView
-                android:id="@+id/btn_import_kmz"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_view_effect_btn"
                 android:gravity="center"
-                android:paddingVertical="8dp"
-                android:text="@string/waypoint_btn_import_kmz"
-                android:textColor="@color/white"
-                android:textSize="12sp"
+                android:text="@string/wp_pick"
+                android:textSize="8sp"
                 android:textStyle="bold" />
+        </LinearLayout>
 
-            <!-- 结果输出 -->
+        <Button
+            android:id="@+id/btn_editKmz"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:text="Edit KMZ"
+            app:layout_constraintStart_toEndOf="@id/kmz_btn"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Button
+            android:id="@+id/kmz_save"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:enabled="false"
+            android:text="save"
+            app:layout_constraintStart_toEndOf="@id/btn_editKmz"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Button
+            android:id="@+id/waypoints_clear"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:text="clear"
+            app:layout_constraintStart_toEndOf="@id/kmz_save"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ToggleButton
+            android:id="@+id/waypoint_add"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/wp_sample_toggle"
+            android:textOff="Add Point"
+            android:textOn="CLOSE ADD"
+            app:layout_constraintStart_toEndOf="@id/waypoints_clear"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ToggleButton
+            android:id="@+id/waypoint_interest"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/wp_sample_toggle"
+            android:textOff="Add POI"
+            android:textOn="CLOSE ADD"
+            app:layout_constraintStart_toEndOf="@id/waypoint_add"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/mission_execute_state_tv"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="60dp"
+            android:text="Mission Execute State info:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/mission_upload_state_tv"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Mission upload info:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/mission_execute_state_tv" />
+
+        <TextView
+            android:id="@+id/wayline_execute_state_tv"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Wayline execute info:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/mission_upload_state_tv" />
+
+        <TextView
+            android:id="@+id/waypint_action_state_tv"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Waypoint Action State:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/wayline_execute_state_tv"/>
+
+        <TextView
+            android:id="@+id/wayline_aircraft_height"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="30dp"
+            android:text="Aircraft Height:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/waypint_action_state_tv" />
+
+        <TextView
+            android:id="@+id/wayline_aircraft_distance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Aircraft distance:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/wayline_aircraft_height" />
+
+        <TextView
+            android:id="@+id/wayline_aircraft_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Aircraft speed:"
+            android:textSize="13sp"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list"
+            app:layout_constraintTop_toBottomOf="@id/wayline_aircraft_distance" />
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="0dp"
+            android:layout_height="72dp"
+            android:fillViewport="true"
+            android:scrollbars="vertical"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/map_locate"
+            app:layout_constraintStart_toEndOf="@id/waypoint_button_list">
+
             <TextView
-                android:id="@+id/tv_result"
+                android:id="@+id/file_status_tv"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:text="@string/waypoint_hint_select"
-                android:textColor="@color/hint_text"
-                android:textSize="12sp" />
-        </LinearLayout>
-    </FrameLayout>
+                android:textSize="13sp" />
+        </androidx.core.widget.NestedScrollView>
 
+        <ImageButton
+            android:id="@+id/map_locate"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/uxsdk_selector_blue_rect_mask"
+            android:contentDescription="@string/wp_locate_aircraft"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/wp_sample_locate"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="@id/map_widget"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 </LinearLayout>

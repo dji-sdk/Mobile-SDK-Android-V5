@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  多路视频解码 · 单个相机 cell（多相机场景，纵向）。
+
+  结构与层级对齐 android-sdk-v5-sample 的 fragment_camera_stream_detail.xml：
+  相机名 + SurfaceView(weight=2) + 4 组 RadioGroup(weight=1，可滚动) + 按钮横滚条。
+
+  两点与 sample 的差异，均为刻意选择：
+  1. rg_lens_type 只保留容器与标题，13 个镜头 RadioButton 由 CameraStreamCellFragment
+     按 availableLensList 动态生成（tag/text 直接由枚举导出，不会与枚举 value 漂移）。
+  2. 码率输入用内联 et_bitrate，sample 用 KeyValueDialogUtil 弹窗（插件无该工具类）。
+
+  ⚠️ 本布局的 id 集合必须与 fragment_camera_stream_cell_single.xml 完全一致，
+  CameraStreamCellFragment 对两套布局共用同一套 findViewById 逻辑。
+  ⚠️ rg_assist_view_direction / rg_stream_priority 的 android:tag 必须严格等于
+  VisionAssistDirection.name / ChannelPriority.name，否则 findViewWithTag 失效。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/top_bar_bg"
+    android:orientation="vertical"
+    tools:viewBindingIgnore="true">
+
+    <TextView
+        android:id="@+id/tv_camera_name"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:gravity="center"
+        android:singleLine="true"
+        android:text="@string/module_camera_stream_camera_name_unknown"
+        android:textColor="@color/top_bar_title"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <SurfaceView
+        android:id="@+id/sv_camera"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="2"/>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/ll_live_info_layout"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="6dp">
+
+            <RadioGroup
+                android:id="@+id/rg_scale"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checkedButton="@id/rb_center_inside"
+                android:orientation="vertical"
+                android:paddingVertical="4dp">
+
+                <TextView
+                    style="@style/CameraStreamCellGroupTitle"
+                    android:text="@string/module_camera_stream_scale" />
+
+                <RadioButton
+                    android:id="@+id/rb_center_inside"
+                    style="@style/CameraStreamCellRadio"
+                    android:text="@string/module_camera_stream_scale_center_inside" />
+
+                <RadioButton
+                    android:id="@+id/rb_center_crop"
+                    style="@style/CameraStreamCellRadio"
+                    android:text="@string/module_camera_stream_scale_center_crop" />
+
+                <RadioButton
+                    android:id="@+id/rb_fix_xy"
+                    style="@style/CameraStreamCellRadio"
+                    android:text="@string/module_camera_stream_scale_fix_xy" />
+            </RadioGroup>
+
+            <!-- RadioButton 由代码按 availableLensList 动态生成，无可用镜头时整组 gone -->
+            <RadioGroup
+                android:id="@+id/rg_lens_type"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingVertical="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_lens_title"
+                    style="@style/CameraStreamCellGroupTitle"
+                    android:text="@string/module_camera_stream_lens" />
+            </RadioGroup>
+
+            <RadioGroup
+                android:id="@+id/rg_assist_view_direction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingVertical="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/CameraStreamCellGroupTitle"
+                    android:text="@string/module_camera_stream_vision_direction" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_auto"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="AUTO"
+                    android:text="@string/module_camera_stream_direction_auto" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_front"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="FRONT"
+                    android:text="@string/module_camera_stream_direction_front" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_back"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="BACK"
+                    android:text="@string/module_camera_stream_direction_back" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_left"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="LEFT"
+                    android:text="@string/module_camera_stream_direction_left" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_right"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="RIGHT"
+                    android:text="@string/module_camera_stream_direction_right" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_up"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="UP"
+                    android:text="@string/module_camera_stream_direction_up" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_down"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="DOWN"
+                    android:text="@string/module_camera_stream_direction_down" />
+
+                <RadioButton
+                    android:id="@+id/rb_direction_off"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="OFF"
+                    android:text="@string/module_camera_stream_direction_off" />
+            </RadioGroup>
+
+            <RadioGroup
+                android:id="@+id/rg_stream_priority"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingVertical="4dp">
+
+                <TextView
+                    style="@style/CameraStreamCellGroupTitle"
+                    android:text="@string/module_camera_stream_priority" />
+
+                <RadioButton
+                    android:id="@+id/rb_priority_low"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="LOW"
+                    android:text="@string/module_camera_stream_priority_low" />
+
+                <RadioButton
+                    android:id="@+id/rb_priority_medium"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="MEDIUM"
+                    android:text="@string/module_camera_stream_priority_medium" />
+
+                <RadioButton
+                    android:id="@+id/rb_priority_high"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="HIGH"
+                    android:text="@string/module_camera_stream_priority_high" />
+
+                <RadioButton
+                    android:id="@+id/rb_priority_highest"
+                    style="@style/CameraStreamCellRadio"
+                    android:tag="HIGHEST"
+                    android:text="@string/module_camera_stream_priority_highest" />
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/tv_capability_reason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/status_wip"
+                android:textSize="10sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <HorizontalScrollView
+        android:id="@+id/button_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="6dp"
+        android:paddingBottom="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn_download_yuv"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_capture_yuv" />
+
+            <TextView
+                android:id="@+id/btn_close_or_open"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_enable_off" />
+
+            <TextView
+                android:id="@+id/btn_vision_assist_close_or_open"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_vision_assist_off"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btn_begin_download_stream"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_raw_start" />
+
+            <TextView
+                android:id="@+id/btn_stop_download_stream"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_raw_stop" />
+
+            <EditText
+                android:id="@+id/et_bitrate"
+                android:layout_width="96dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:autofillHints="off"
+                android:background="@drawable/bg_edit_common"
+                android:hint="@string/module_camera_stream_bitrate_hint"
+                android:inputType="number"
+                android:padding="6dp"
+                android:singleLine="true"
+                android:textColor="@color/top_bar_title"
+                android:textColorHint="@color/hint_text"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/btn_set_stream_encode_bitrate"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_bitrate_set" />
+
+            <TextView
+                android:id="@+id/btn_get_stream_encode_bitrate"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_bitrate_get" />
+
+            <TextView
+                android:id="@+id/btn_change_camera_mode"
+                style="@style/CameraStreamCellButton"
+                android:text="@string/module_camera_stream_camera_mode" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+</LinearLayout>

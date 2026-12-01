@@ -1,171 +1,121 @@
 package dji.sampleV5.aircraft.models
 
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.Observer
 import dji.sdk.keyvalue.value.common.ComponentIndexType
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
-import dji.v5.common.utils.CallbackUtils
-import dji.v5.manager.datacenter.MediaDataCenter
-import dji.v5.manager.interfaces.ILiveStreamManager
-import dji.v5.manager.datacenter.livestream.*
-import dji.v5.manager.datacenter.livestream.settings.AgoraSettings
-import dji.v5.manager.datacenter.livestream.settings.GB28181Settings
-import dji.v5.manager.datacenter.livestream.settings.RtmpSettings
-import dji.v5.manager.datacenter.livestream.settings.RtspSettings
+import dji.v5.manager.datacenter.livestream.LiveStreamSettings
+import dji.v5.manager.datacenter.livestream.LiveStreamStatus
+import dji.v5.manager.datacenter.livestream.LiveVideoBitrateMode
+import dji.v5.manager.datacenter.livestream.StreamQuality
 import dji.v5.manager.interfaces.ICameraStreamManager
-import dji.v5.utils.common.ContextUtil
-import dji.v5.utils.common.DjiSharedPreferencesManager
+import dji.v5.ux.media.livestream.LiveStreamWidgetModel
+import dji.v5.ux.media.livestream.config.LiveStreamRuntimeConfig
+import dji.v5.ux.media.livestream.model.LiveStreamError
+import dji.v5.ux.media.livestream.model.LiveStreamState
 
 /**
  * ClassName : LiveStreamVM
- * Description : 直播VM
+ * Description : 直播VM，保留原公开 API，内部委托 [LiveStreamWidgetModel]；
+ * 非敏感配置沿用原 SharedPreferences 键与拼接格式，保证 LiveFragment 零改动。
  * Author : daniel.chen
  * CreateDate : 2022/3/23 11:04 上午
  * Copyright : ©2022 DJI All Rights Reserved.
  */
-class LiveStreamVM : DJIViewModel() {
-    private val availableCameraUpdatedListener: ICameraStreamManager.AvailableCameraUpdatedListener
-    private val liveStreamStatusListener: LiveStreamStatusListener
-    private val RTMP_KEY = "livestream-rtmp"
-    private val RTSP_KEY = "livestream-rtsp"
-    private val GB28181_KEY = "livestream-gb28181"
-    private val AGORA_KEY = "livestream-agora"
+class LiveStreamVM internal constructor(
+    private val widgetModel: LiveStreamWidgetModel,
+    private val legacyStore: LiveStreamLegacyStore
+) : DJIViewModel() {
+
+    constructor() : this(LiveStreamWidgetModel(), SharedPrefsLiveStreamLegacyStore())
+
     val liveStreamStatus = MutableLiveData<LiveStreamStatus?>()
     val liveStreamError = MutableLiveData<IDJIError?>()
+    val liveStreamState = MutableLiveData<LiveStreamState>()
     val availableCameraList = MutableLiveData<List<ComponentIndexType>>()
-    val streamManager: ILiveStreamManager = MediaDataCenter.getInstance().liveStreamManager
-    val cameraManager: ICameraStreamManager = MediaDataCenter.getInstance().cameraStreamManager
+
+    private val statusObserver = Observer<LiveStreamStatus?> { liveStreamStatus.postValue(it) }
+
+    private val errorObserver = Observer<LiveStreamError?> {
+        liveStreamError.postValue(it?.sdkError)
+    }
+
+    private val stateObserver = Observer<LiveStreamState> { liveStreamState.postValue(it) }
+
+    private val camerasObserver = Observer<List<ComponentIndexType>> {
+        availableCameraList.postValue(it)
+    }
 
     init {
-        liveStreamStatusListener = object : LiveStreamStatusListener {
-            override fun onLiveStreamStatusUpdate(status: LiveStreamStatus?) {
-                status?.let {
-                    liveStreamStatus.postValue(it)
-                }
-            }
-
-            override fun onError(error: IDJIError?) {
-                error?.let {
-                    liveStreamError.postValue(it)
-                }
-            }
-        }
-
-        availableCameraUpdatedListener = object :ICameraStreamManager.AvailableCameraUpdatedListener {
-            override fun onAvailableCameraUpdated(list: MutableList<ComponentIndexType>) {
-                availableCameraList.postValue(list)
-            }
-
-            override fun onCameraStreamEnableUpdate(cameraStreamEnableMap: MutableMap<ComponentIndexType, Boolean>) {
-
-            }
-        }
-
+        widgetModel.state.observeForever(stateObserver)
+        widgetModel.status.observeForever(statusObserver)
+        widgetModel.error.observeForever(errorObserver)
+        widgetModel.availableCameras.observeForever(camerasObserver)
         addListener()
     }
 
     override fun onCleared() {
         super.onCleared()
         removeListener()
-    }
-
-    private fun reset() {
-        liveStreamError.postValue(null)
-        liveStreamStatus.postValue(null)
+        widgetModel.state.removeObserver(stateObserver)
+        widgetModel.status.removeObserver(statusObserver)
+        widgetModel.error.removeObserver(errorObserver)
+        widgetModel.availableCameras.removeObserver(camerasObserver)
     }
 
     fun startStream(callback: CommonCallbacks.CompletionCallback?) {
-        streamManager.startStream(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() {
-                CallbackUtils.onSuccess(callback)
-                reset()
-            }
-
-            override fun onFailure(error: IDJIError) {
-                CallbackUtils.onFailure(callback, error)
-            }
-
-        })
+        widgetModel.startStream(callback)
     }
 
     fun stopStream(callback: CommonCallbacks.CompletionCallback?) {
-        streamManager.stopStream(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() {
-                CallbackUtils.onSuccess(callback)
-                reset()
-            }
-
-            override fun onFailure(error: IDJIError) {
-                CallbackUtils.onFailure(callback, error)
-            }
-
-        })
+        widgetModel.stopStream(callback)
     }
 
-    fun isStreaming(): Boolean {
-        return streamManager.isStreaming;
-    }
+    fun isStreaming(): Boolean = widgetModel.isStreaming()
 
     fun setCameraIndex(cameraIndex: ComponentIndexType) {
-        streamManager.cameraIndex = cameraIndex
+        widgetModel.setCameraIndex(cameraIndex)
     }
 
     fun setLiveStreamConfig(liveStreamSettings: LiveStreamSettings) {
-        streamManager.liveStreamSettings = liveStreamSettings;
+        widgetModel.applySettings(liveStreamSettings)
     }
 
     fun setLiveStreamQuality(liveStreamQuality: StreamQuality) {
-        streamManager.liveStreamQuality = liveStreamQuality
+        widgetModel.setQuality(liveStreamQuality)
     }
 
     fun setLiveStreamScaleType(scaleType: ICameraStreamManager.ScaleType) {
-        streamManager.liveStreamScaleType = scaleType
+        widgetModel.setLiveStreamScaleType(scaleType)
     }
 
     fun setLiveVideoBitRateMode(bitRateMode: LiveVideoBitrateMode) {
-        streamManager.liveVideoBitrateMode = bitRateMode
+        widgetModel.setBitrateMode(bitRateMode)
     }
 
     fun setLiveVideoBitRate(bitrate: Int) {
-        streamManager.liveVideoBitrate = bitrate
+        widgetModel.setBitrate(bitrate)
     }
 
     fun setRTMPConfig(rtmpUrl: String) {
-        val liveStreamConfig = LiveStreamSettings.Builder()
-            .setLiveStreamType(LiveStreamType.RTMP)
-            .setRtmpSettings(
-                RtmpSettings.Builder()
-                    .setUrl(rtmpUrl)
-                    .build()
-            )
-            .build()
-        DjiSharedPreferencesManager.putString(ContextUtil.getContext(), RTMP_KEY, rtmpUrl)
-        setLiveStreamConfig(liveStreamConfig)
+        legacyStore.putString(RTMP_KEY, rtmpUrl)
+        widgetModel.applyRuntimeConfig(LiveStreamRuntimeConfig.Rtmp(rtmpUrl))
     }
 
-    fun getRtmpUrl(): String {
-        return DjiSharedPreferencesManager.getString(ContextUtil.getContext(), RTMP_KEY, "")
-    }
+    fun getRtmpUrl(): String = legacyStore.getString(RTMP_KEY, "")
 
     fun setRTSPConfig(userName: String, password: String, port: Int, misbEnabled: Boolean = false) {
-        val rtspConfig = RtspSettings.Builder()
-            .setUserName(userName)
-            .setPassWord(password)
-            .setPort(port)
-            .setMisbEnabled(misbEnabled)
-            .build()
-        val liveStreamConfig = LiveStreamSettings.Builder()
-            .setLiveStreamType(LiveStreamType.RTSP)
-            .setRtspSettings(rtspConfig)
-            .build()
-        val rtspSettings = userName + "^_^" + password + "^_^" + port.toString()
-        DjiSharedPreferencesManager.putString(ContextUtil.getContext(), RTSP_KEY, rtspSettings)
-        setLiveStreamConfig(liveStreamConfig)
+        legacyStore.putString(
+            RTSP_KEY,
+            listOf(userName, password, port.toString()).joinToString(LEGACY_SEPARATOR)
+        )
+        widgetModel.applyRuntimeConfig(
+            LiveStreamRuntimeConfig.Rtsp(userName, password, port, misbEnabled)
+        )
     }
 
-    fun getRtspSettings(): String {
-        return DjiSharedPreferencesManager.getString(ContextUtil.getContext(), RTSP_KEY, "")
-    }
+    fun getRtspSettings(): String = legacyStore.getString(RTSP_KEY, "")
 
     fun setGB28181(
         serverIP: String,
@@ -176,66 +126,59 @@ class LiveStreamVM : DJIViewModel() {
         localPort: Int,
         password: String
     ) {
-        val gb28181Config = GB28181Settings.Builder()
-            .setServerIP(serverIP)
-            .setServerPort(serverPort)
-            .setServerID(serverID)
-            .setAgentID(agentID)
-            .setChannel(channel)
-            .setLocalPort(localPort)
-            .setPassword(password)
-            .build()
-        val liveStreamConfig = LiveStreamSettings.Builder()
-            .setLiveStreamType(LiveStreamType.GB28181)
-            .setGB28181Settings(gb28181Config)
-            .build()
-        val gb28181Settings =
-            serverIP + "^_^" + serverPort.toString() + "^_^" + serverID + "^_^" + agentID + "^_^" + channel + "^_^" + localPort.toString() + "^_^" + password
-        DjiSharedPreferencesManager.putString(
-            ContextUtil.getContext(),
+        legacyStore.putString(
             GB28181_KEY,
-            gb28181Settings
+            listOf(
+                serverIP,
+                serverPort.toString(),
+                serverID,
+                agentID,
+                channel,
+                localPort.toString(),
+                password
+            ).joinToString(LEGACY_SEPARATOR)
         )
-        setLiveStreamConfig(liveStreamConfig)
+        widgetModel.applyRuntimeConfig(
+            LiveStreamRuntimeConfig.Gb28181(
+                serverIP,
+                serverPort,
+                serverID,
+                agentID,
+                channel,
+                localPort,
+                password
+            )
+        )
     }
 
-    fun getGb28181Settings(): String {
-        return DjiSharedPreferencesManager.getString(ContextUtil.getContext(), GB28181_KEY, "")
-    }
+    fun getGb28181Settings(): String = legacyStore.getString(GB28181_KEY, "")
 
     fun setAgoraConfig(channelId: String, token: String, uid: String) {
-        val agoraConfig = AgoraSettings.Builder()
-            .setChannelId(channelId)
-            .setToken(token)
-            .setUid(uid)
-            .setEnableSafety(false)
-            .build()
-        val liveStreamConfig = LiveStreamSettings.Builder()
-            .setLiveStreamType(LiveStreamType.AGORA)
-            .setAgoraSettings(agoraConfig)
-            .build()
-        val agoraSettings = channelId + "^_^" + token + "^_^" + uid
-        DjiSharedPreferencesManager.putString(
-            ContextUtil.getContext(),
+        legacyStore.putString(
             AGORA_KEY,
-            agoraSettings
+            listOf(channelId, token, uid).joinToString(LEGACY_SEPARATOR)
         )
-        setLiveStreamConfig(liveStreamConfig)
+        widgetModel.applyRuntimeConfig(LiveStreamRuntimeConfig.Agora(channelId, token, uid))
     }
 
-    fun getAgoraSettings(): String {
-        return DjiSharedPreferencesManager.getString(ContextUtil.getContext(), AGORA_KEY, "")
-    }
+    fun getAgoraSettings(): String = legacyStore.getString(AGORA_KEY, "")
 
     fun addListener() {
-        streamManager.addLiveStreamStatusListener(liveStreamStatusListener)
-        cameraManager.addAvailableCameraUpdatedListener(availableCameraUpdatedListener)
+        widgetModel.setup()
     }
 
     fun removeListener() {
-        streamManager.removeLiveStreamStatusListener(liveStreamStatusListener)
-        cameraManager.removeAvailableCameraUpdatedListener(availableCameraUpdatedListener)
+        widgetModel.cleanup()
     }
 
-    fun getAircraftStreamFrameInfo(cameraIndex: ComponentIndexType) = cameraManager.getAircraftStreamFrameInfo(cameraIndex)
+    fun getAircraftStreamFrameInfo(cameraIndex: ComponentIndexType) =
+        widgetModel.getAircraftStreamFrameInfo(cameraIndex)
+
+    private companion object {
+        const val RTMP_KEY = "livestream-rtmp"
+        const val RTSP_KEY = "livestream-rtsp"
+        const val GB28181_KEY = "livestream-gb28181"
+        const val AGORA_KEY = "livestream-agora"
+        const val LEGACY_SEPARATOR = "^_^"
+    }
 }

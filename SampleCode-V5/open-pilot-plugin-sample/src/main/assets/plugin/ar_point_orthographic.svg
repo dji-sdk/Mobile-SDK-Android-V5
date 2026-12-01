@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <!-- ARPointInfo.selected switches layers; click alone does not change selection. -->
+    <circle id="dot_normal_select_bg" cx="12" cy="12" r="7.5"
+        fill="#000000" fill-opacity="0.3" />
+    <circle id="dot_normal_select_color" cx="12" cy="12" r="7"
+        fill="#1E90FF" fill-opacity="1" />
+    <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path id="left_border_select_bg" d="M2,7L2,2L7,2"
+            stroke-opacity="0.3" stroke="#000000" stroke-width="2.4" />
+        <path id="bottom_border_select_bg" d="M2,17L2,22L7,22"
+            stroke-opacity="0.3" stroke="#000000" stroke-width="2.4" />
+        <path id="right_border_select_bg" d="M22,7L22,2L17,2"
+            stroke-opacity="0.3" stroke="#000000" stroke-width="2.4" />
+        <path id="top_border_select_bg" d="M22,17L22,22L17,22"
+            stroke-opacity="0.3" stroke="#000000" stroke-width="2.4" />
+        <path id="left_border_select_color" d="M2,7L2,2L7,2"
+            stroke="#1E90FF" stroke-width="1.4" />
+        <path id="bottom_border_select_color" d="M2,17L2,22L7,22"
+            stroke="#1E90FF" stroke-width="1.4" />
+        <path id="right_border_select_color" d="M22,7L22,2L17,2"
+            stroke="#1E90FF" stroke-width="1.4" />
+        <path id="top_border_select_color" d="M22,17L22,22L17,22"
+            stroke="#1E90FF" stroke-width="1.4" />
+    </g>
+</svg>

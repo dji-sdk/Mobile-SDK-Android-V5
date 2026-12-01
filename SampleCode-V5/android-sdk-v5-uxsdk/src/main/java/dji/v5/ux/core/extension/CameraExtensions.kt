@@ -38,6 +38,8 @@ fun CameraMode.toShootPhotoMode(): CameraShootPhotoMode {
         CameraMode.PHOTO_INTERVAL -> CameraShootPhotoMode.INTERVAL
         CameraMode.PHOTO_HYPER_LIGHT -> CameraShootPhotoMode.HYPER_LIGHT
         CameraMode.PHOTO_PANORAMA -> CameraShootPhotoMode.VISION_PANO
+        // CameraShootPhotoMode 无独立自由全景值；仅用于拍照类型归类，实际模式仍由 CameraMode 保持 47。
+        CameraMode.PHOTO_PANORAMA_FREE -> CameraShootPhotoMode.VISION_PANO
         CameraMode.PHOTO_SUPER_RESOLUTION -> CameraShootPhotoMode.PANO_APP
         else -> CameraShootPhotoMode.UNKNOWN
     }
@@ -68,5 +70,6 @@ fun CameraMode.isPictureMode(): Boolean {
             || this == CameraMode.PHOTO_INTERVAL
             || this == CameraMode.PHOTO_HYPER_LIGHT
             || this == CameraMode.PHOTO_PANORAMA
+            || this == CameraMode.PHOTO_PANORAMA_FREE
             || this == CameraMode.PHOTO_SUPER_RESOLUTION
 }

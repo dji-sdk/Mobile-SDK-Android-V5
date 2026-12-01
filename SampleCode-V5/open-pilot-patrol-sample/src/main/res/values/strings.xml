@@ -141,6 +141,15 @@
     <string name="status_paused">Paused</string>
     <string name="status_pending_download">Pending download</string>
     <string name="status_downloaded">Downloaded</string>
+    <string name="simulator_title">Flight simulator</string>
+    <string name="simulator_coordinates">Test
+        coordinates\nLatitude: 22.5799591658722\nLongitude: 113.940530488361</string>
+    <string name="simulator_enable">Enable</string>
+    <string name="simulator_disable">Disable</string>
+    <string name="simulator_enabled">Simulator enabled</string>
+    <string name="simulator_disabled">Simulator disabled</string>
+    <string name="simulator_enable_failed">Failed to enable simulator: %1$s</string>
+    <string name="simulator_disable_failed">Failed to disable simulator: %1$s</string>
     <string name="cancel">Cancel</string>
 
     <!-- Patrol route flow (floating window stages, controls and toasts) -->
@@ -291,6 +300,12 @@
     <string name="route_cloud_provided">Provided by server</string>
     <string name="route_cloud_not_required">Not required</string>
     <string name="route_cloud_invalid">Invalid route</string>
+    <string name="debug_menu_simulate_match">Simulate recognition match</string>
+    <string name="debug_menu_simulator">Flight simulator</string>
+    <string name="debug_menu_title">Debug menu</string>
+    <string name="debug_simulate_match_accepted">Simulated match injected</string>
+    <string name="debug_simulate_kind_title">Simulated match target</string>
+    <string name="debug_simulate_match_rejected">Simulated match rejected: %1$s</string>
     <string name="fw_btn_resume_route">Resume route</string>
     <string name="fw_match_camera_not_ready_toast">Camera not ready; capture skipped</string>
     <string name="fw_match_capture_failed_toast">Capture failed; route paused</string>

@@ -70,9 +70,6 @@ open class FPVWidget @JvmOverloads constructor(
     private var viewWidth = 0
     private var viewHeight = 0
     private var rotationAngle = 0
-    private var surface: Surface? = null
-    private var width = -1
-    private var height = -1
     private val fpvSurfaceView: SurfaceView = findViewById(R.id.surface_view_fpv)
     private val cameraNameTextView: TextView = findViewById(R.id.textview_camera_name)
     private val cameraSideTextView: TextView = findViewById(R.id.textview_camera_side)
@@ -82,28 +79,41 @@ open class FPVWidget @JvmOverloads constructor(
 
     private val cameraSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            surface = holder.surface
+            surfaceBinder.onSurfaceCreated(holder.surface)
             LogUtils.i(LogPath.SAMPLE, "surfaceCreated: ${widgetModel.getCameraIndex()}")
         }
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            this@FPVWidget.width = width
-            this@FPVWidget.height = height
+            surfaceBinder.onSurfaceChanged(width, height)
             LogUtils.i(LogPath.SAMPLE, "surfaceChanged: ${widgetModel.getCameraIndex()}", "width:$width", ",height:$height")
-            updateCameraStream()
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            width = 0
-            height = 0
             LogUtils.i(LogPath.SAMPLE, "surfaceDestroyed: ${widgetModel.getCameraIndex()}")
-            removeSurfaceBinding()
+            surfaceBinder.onSurfaceDestroyed()
         }
     }
 
     val widgetModel: FPVWidgetModel = FPVWidgetModel(
         DJISDKModel.getInstance(), ObservableInMemoryKeyedStore.getInstance(), FlatCameraModule()
     )
+
+    private val surfaceBinder = FpvSurfaceBinder<Surface>(
+        putSurface = { surface, width, height, scaleType ->
+            widgetModel.putCameraStreamSurface(surface, width, height, scaleType)
+        },
+        removeSurface = { surface -> widgetModel.removeCameraStreamSurface(surface) }
+    )
+
+    /**
+     * 视频 Surface 的缩放方式，默认 [ICameraStreamManager.ScaleType.CENTER_INSIDE]。
+     * 赋值后会立即对已绑定 Surface 执行 remove 再 put，使新的 scaleType 生效。
+     */
+    var cameraStreamScaleType: ICameraStreamManager.ScaleType
+        get() = surfaceBinder.scaleType
+        set(value) {
+            surfaceBinder.scaleType = value
+        }
 
     /**
      * Whether the video feed source's camera name is visible on the video feed.
@@ -329,7 +339,10 @@ open class FPVWidget @JvmOverloads constructor(
     fun updateVideoSource(source: ComponentIndexType) {
         LogUtils.i(LogPath.SAMPLE, "updateVideoSource", source, this)
         widgetModel.updateCameraSource(source, CameraLensType.UNKNOWN)
-        updateCameraStream()
+        // 必须用 forceRebind：cameraIndex 不参与 binder 的去重判定，
+        // 复用同一 Widget 切换视频源时 Surface / 宽高 / scaleType 都没变，
+        // 走 rebind() 会被判为 no-op，码流不会 put 到新的 cameraIndex。
+        surfaceBinder.forceRebind()
         if (source == ComponentIndexType.VISION_ASSIST) {
             widgetModel.enableVisionAssist()
         }
@@ -488,26 +501,6 @@ open class FPVWidget @JvmOverloads constructor(
             }
             typedArray.getResourceIdAndUse(R.styleable.FPVWidget_uxsdk_onStateChange) {
                 fpvStateChangeResourceId = it
-            }
-        }
-    }
-
-    private fun updateCameraStream() {
-        removeSurfaceBinding()
-        surface?.let {
-            widgetModel.putCameraStreamSurface(
-                it,
-                width,
-                height,
-                ICameraStreamManager.ScaleType.CENTER_INSIDE
-            )
-        }
-    }
-
-    private fun removeSurfaceBinding() {
-        if (width <= 0 || height <= 0 || surface == null) {
-            if (surface != null) {
-                widgetModel.removeCameraStreamSurface(surface!!)
             }
         }
     }

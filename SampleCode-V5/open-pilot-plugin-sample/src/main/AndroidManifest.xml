@@ -5,11 +5,6 @@
     <!-- 首次激活 DJI SDK 需要联网访问注册服务器 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- 航线任务 Demo：读取本地 KMZ 文件需要全部文件访问权限 -->
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
-
     <application
         android:name="com.dji.open.pilot.plugin.main.PluginApplication"
         android:allowBackup="true"
@@ -23,6 +18,10 @@
         <meta-data
             android:name="com.dji.sdk.API_KEY"
             android:value="${API_KEY}" />
+
+        <meta-data
+            android:name="com.dji.mapkit.maplibre.apikey"
+            android:value="${MAPLIBRE_TOKEN}" />
 
         <!-- Pilot 通过扫描此 meta-data 发现插件 APP -->
         <meta-data
@@ -79,6 +78,13 @@
             android:theme="@style/FullScreenTheme" />
 
         <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.intelligentflight.IntelligentFlightDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
             android:name="com.dji.open.pilot.plugin.sampleitem.dialogmanager.DialogDemoActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
@@ -115,6 +121,48 @@
 
         <activity
             android:name="com.dji.open.pilot.plugin.sampleitem.keymanager.KeyDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.simulator.SimulatorDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.virtualstick.VirtualStickDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.camerastream.MultiCameraStreamDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.livestream.LiveStreamDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.framesync.FrameSyncDemoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/FullScreenTheme" />
+
+        <activity
+            android:name="com.dji.open.pilot.plugin.sampleitem.aec.AecDemoActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:screenOrientation="landscape"

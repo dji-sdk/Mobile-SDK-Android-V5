@@ -1,4 +1,4 @@
-# DJI Mobile SDK for Android V5 最新版本 V5.20.1
+# DJI Mobile SDK for Android V5 最新版本 V5.21.0
 [English Version](README_EN.md)
 
 ## DJI Mobile SDK V5 是什么?
@@ -34,7 +34,7 @@ OPW 是面向 DJI Pilot 插件开发的 AI 工具包，可配合 OpenCode、Clau
 
 ## AAR说明
 
-> **注意：** sdkVersion = 5.20.1
+> **注意：** sdkVersion = 5.21.0
 
 | SDK包| 说明| 使用方式|
 | :---------------: | :-----------------:  | :---------------: |

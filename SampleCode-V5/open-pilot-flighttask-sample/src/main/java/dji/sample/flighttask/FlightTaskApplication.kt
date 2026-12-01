@@ -61,6 +61,10 @@ class FlightTaskApplication : Application() {
         }
         taskVM.onRetryFinalization = { job, callback -> waylineTaskVM.retryFinalization(job, callback) }
         taskVM.onPauseFinalization = { job -> waylineTaskVM.pauseFinalization(job) }
+        taskVM.onPauseWayline = { callback -> waylineTaskVM.pauseMission(callback) }
+        taskVM.onResumeWayline = { callback -> waylineTaskVM.resumeMission(callback) }
+        // 取消任务 = 先停止航线，成功后再取消服务端工单；两段时序收在 WaylineTaskVM 内。
+        taskVM.onCancelExecution = { job, callback -> waylineTaskVM.cancelMission(job, callback) }
 
         // Pilot 连接后继续等待 RC SN，避免用错误身份初始化任何云端业务。
         connectionVM.onConnected {

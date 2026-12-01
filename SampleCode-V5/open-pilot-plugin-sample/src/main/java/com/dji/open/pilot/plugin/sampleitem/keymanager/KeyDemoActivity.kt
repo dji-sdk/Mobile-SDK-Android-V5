@@ -71,6 +71,11 @@ class KeyDemoActivity : BaseDemoActivity(), View.OnClickListener {
     private var totalKeyCount: Int? = null
     private var capabilityKeyCount: Int? = null
 
+    /**
+     * 程序化清空搜索框时置位，用于区分「用户输入」与「代码重置」。
+     * 代码重置发生在数据填充之前，若也发起过滤，其结果会带着旧数据的条数
+     * 覆盖填充后写入的正确值。
+     */
     private var isSuppressingFilterWatcher = false
 
     private val batteryKeyList: MutableList<KeyItem<*, *>> = ArrayList()
@@ -482,15 +487,26 @@ class KeyDemoActivity : BaseDemoActivity(), View.OnClickListener {
             }
         }
 
-        // 数据就绪后统一过滤，列表和 count 只接受同一最新版本的结果。
+        // 数据填充完成后统一发起一次过滤：列表内容与 count 都由 publishResults /
+        // onFilterComplete 在主线程给出，保证 count 恒等于列表实际渲染条数。
+        // 这里不再单独调用 notifyDataSetChanged()，过滤完成后必然会刷新，重复调用只会
+        // 多渲染一帧旧数据。
         applyFilter(binding.etFilter.text?.toString().orEmpty())
 
         DjiSharedPreferencesManager.putBoolean(this, CAPABILITY_ENABLE, enable)
         binding.tvCapablity.setText(if (enable) R.string.key_capability_official else R.string.key_capability_all)
     }
 
+    /**
+     * count 的唯一写入路径：过滤结果回调。
+     *
+     * 过滤在后台线程执行，因此先在主线程提交一份数据快照，避免后台遍历与
+     * [setDataWithCapability] 对 data 的增删并发。
+     */
     private fun applyFilter(query: String) {
-        keyItemAdapter?.filterKeys(data, query) { filteredCount ->
+        val adapter = keyItemAdapter ?: return
+        adapter.submitFilterSource(data)
+        adapter.filter.filter(query) { filteredCount ->
             setKeyCount(filteredCount)
         }
     }
@@ -567,7 +583,10 @@ class KeyDemoActivity : BaseDemoActivity(), View.OnClickListener {
     }
 
     /**
-     * 清空搜索框，不在新分类数据填充前发起旧数据过滤。
+     * 清空search框。
+     *
+     * 调用点都在 processChannelInfo() 之前，此时数据尚未填充，因此这里刻意不发起过滤，
+     * 由随后的 setDataWithCapability() 在数据就绪后发起唯一一次过滤。
      */
     private fun resetSearchFilter() {
         isSuppressingFilterWatcher = true

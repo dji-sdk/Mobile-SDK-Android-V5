@@ -20,10 +20,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import dji.sample.patrol.data.DestinationPoint
+import dji.sample.patrol.data.TargetKind
 import dji.sample.patrol.manager.DestinationArManager
 import dji.sample.patrol.manager.DestinationMapManager
 import dji.sample.patrol.manager.FlyToController
 import dji.sample.patrol.manager.KeyManagerGeoProbe3D
+import dji.sample.patrol.manager.RecognitionManager
 import dji.open.pilot.client.manager.ServerState
 import dji.open.pilot.base.ui.NavigateAction
 import dji.open.pilot.client.manager.ui.NavigateManager
@@ -36,6 +38,9 @@ import dji.sample.patrol.pages.TransferFragment
 import dji.sample.patrol.util.globalViewModels
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
+import dji.sdk.keyvalue.value.common.LocationCoordinate2D
+import dji.v5.manager.aircraft.simulator.InitializationSettings
+import dji.v5.manager.aircraft.simulator.SimulatorManager
 
 /**
     * 插件 App 唯一全屏 Activity：任务 / 资源 / 传输 三 Tab + 顶部连接状态徽标。
@@ -77,6 +82,10 @@ class PluginActivity : AppCompatActivity() {
         backendDot = findViewById(R.id.dot_backend)
         backendBadge = findViewById(R.id.tv_backend_badge)
         findViewById<Button>(R.id.btn_back).setOnClickListener { navigateToPilot() }
+        findViewById<TextView>(R.id.tv_title).setOnLongClickListener {
+            showDebugMenuDialog()
+            true
+        }
         tabButtons = listOf(
             findViewById(R.id.btn_tab_job),
             findViewById(R.id.btn_tab_asset),
@@ -303,4 +312,102 @@ class PluginActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * 标题长按的调试入口：飞行模拟器 +（仅调试包）模拟识别命中。
+     *
+     * 只负责入口与反馈，不判断业务前置；命中的接受/拒绝由 [RecognitionManager.simulateMatch]
+     * 统一裁定，保证与真实命中一致。
+     */
+    private fun showDebugMenuDialog() {
+        val options = mutableListOf(getString(R.string.debug_menu_simulator))
+        if (BuildConfig.DEBUG) options += getString(R.string.debug_menu_simulate_match)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.debug_menu_title)
+            .setItems(options.toTypedArray()) { _, which ->
+                if (which == 0) showSimulatorDialog() else showSimulateKindDialog()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * 选择模拟命中的目标类别：点选即注入，不再二次确认（调试入口，release 不可达）。
+     *
+     * 前置门控与失败处置仍由 [RecognitionManager.simulateMatch] 统一裁定，与真实命中一致。
+     */
+    private fun showSimulateKindDialog() {
+        val kinds = listOf(
+            TargetKind.PERSON to R.string.fw_target_person,
+            TargetKind.CAR to R.string.fw_target_car,
+            TargetKind.BOAT to R.string.fw_target_boat,
+            TargetKind.CUSTOM to R.string.fw_target_custom,
+            TargetKind.UNKNOWN to R.string.fw_target_unknown,
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.debug_simulate_kind_title)
+            .setItems(kinds.map { getString(it.second) }.toTypedArray()) { _, which ->
+                when (val result = RecognitionManager.simulateMatch(kinds[which].first)) {
+                    is RecognitionManager.SimulateResult.Accepted ->
+                        toast(R.string.debug_simulate_match_accepted)
+
+                    is RecognitionManager.SimulateResult.Rejected ->
+                        Toast.makeText(
+                            this,
+                            getString(R.string.debug_simulate_match_rejected, result.reason),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showSimulatorDialog() {
+        val simulatorManager = SimulatorManager.getInstance()
+        val enabled = simulatorManager.isSimulatorEnabled
+        AlertDialog.Builder(this)
+            .setTitle(R.string.simulator_title)
+            .setMessage(R.string.simulator_coordinates)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(if (enabled) R.string.simulator_disable else R.string.simulator_enable) { _, _ ->
+                val callback = object : CommonCallbacks.CompletionCallback {
+                    override fun onSuccess() {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@PluginActivity,
+                                if (enabled) R.string.simulator_disabled else R.string.simulator_enabled,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+
+                    override fun onFailure(error: IDJIError) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@PluginActivity,
+                                getString(
+                                    if (enabled) {
+                                        R.string.simulator_disable_failed
+                                    } else {
+                                        R.string.simulator_enable_failed
+                                    },
+                                    error.description(),
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                if (enabled) {
+                    simulatorManager.disableSimulator(callback)
+                } else {
+                    val settings = InitializationSettings.createInstance(
+                        LocationCoordinate2D(22.5799591658722, 113.940530488361),
+                        10,
+                    )
+                    simulatorManager.enableSimulator(settings, callback)
+                }
+            }
+            .show()
+    }
 }

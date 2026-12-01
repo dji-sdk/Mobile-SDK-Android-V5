@@ -14,6 +14,7 @@ import dji.sample.flighttask.data.WaylineState
 import dji.sample.flighttask.manager.MediaManager
 import dji.sample.flighttask.manager.AssetUploadManager
 import dji.sample.flighttask.manager.TaskManager
+import dji.sample.flighttask.manager.WaylineFailure
 import dji.sample.flighttask.manager.WaylineManager
 
 /**
@@ -67,7 +68,9 @@ class WaylineTaskVM : ViewModel() {
             // APP 冷启动恢复时等待用户从浮窗或任务分组显式继续。
             currentJob = job
             manualRetryRequired = true
-        } else if (job != null && !manualRetryRequired && (!finalSyncRequested || (!finalSyncFinished && !mediaSyncRunning && !finalSyncScheduled))) {
+        } else if (job != null && !manualRetryRequired &&
+            (!finalSyncRequested || (!finalSyncFinished && !mediaSyncRunning && !finalSyncScheduled))
+        ) {
             resumeFinalization(job)
         } else {
             jobs.firstOrNull { it.status == JobStatus.IN_PROGRESS }?.let { running ->
@@ -180,16 +183,63 @@ class WaylineTaskVM : ViewModel() {
         })
     }
 
-    fun pauseMission() {
-        WaylineManager.pause()
+    /**
+     * 暂停当前航线任务。
+     *
+     * 设计意图：把悬浮窗的「暂停」动作透传到 [WaylineManager]，并允许调用方拿到命令结果。
+     * 回调只表示命令被接受，航线是否真的暂停必须以 [WaylineManager.state] 上报的权威状态为准。
+     */
+    fun pauseMission(callback: ResultCallback<Unit>? = null) {
+        WaylineManager.pause(callback)
     }
 
-    fun resumeMission() {
-        WaylineManager.resume()
+    /**
+     * 恢复被暂停的航线任务。
+     *
+     * 回调语义同 [pauseMission]：命令接受 ≠ 航线已恢复执行。
+     */
+    fun resumeMission(callback: ResultCallback<Unit>? = null) {
+        WaylineManager.resume(callback)
     }
 
-    fun stopMission() {
-        WaylineManager.stop()
+    /**
+     * 停止当前航线任务（取消任务的第一个环节）。
+     *
+     * 回调语义同 [pauseMission]：命令接受 ≠ 航线已停止；未准备过航线时由
+     * [WaylineManager.stop] 直接回调失败，不会抛出异常。
+     */
+    fun stopMission(callback: ResultCallback<Unit>? = null) {
+        WaylineManager.stop(callback)
+    }
+
+    /**
+     * 取消任务：先停止航线，成功后再取消服务端工单。
+     *
+     * 设计意图：把「停止航线 → 取消工单」两段不可逆动作收敛在一个入口，失败即整体失败。
+     * 唯一的例外是航线本来就没在运行时 `stopMission` 的失败——按知识库的恢复策略视为幂等
+     * 成功（`CANNOT_STOP_WAYLINE_WHEN_WAYLINE_NOT_RUNNING`），继续取消工单而不是卡住用户。
+     */
+    fun cancelMission(job: Job, callback: ResultCallback<Unit>) {
+        WaylineManager.stop(object : ResultCallback<Unit> {
+            override fun onSuccess(data: Unit) = cancelJobAfterStop(job, callback)
+
+            override fun onFailure(error: Throwable) {
+                val code = (error as? WaylineFailure)?.errorCode.orEmpty()
+                if (code.contains("CANNOT_STOP_WAYLINE_WHEN_WAYLINE_NOT_RUNNING")) {
+                    cancelJobAfterStop(job, callback)
+                } else {
+                    callback.onFailure(error)
+                }
+            }
+        })
+    }
+
+    private fun cancelJobAfterStop(job: Job, callback: ResultCallback<Unit>) {
+        TaskManager.cancel(job.jobId, object : ResultCallback<Job> {
+            override fun onSuccess(data: Job) = callback.onSuccess(Unit)
+
+            override fun onFailure(error: Throwable) = callback.onFailure(error)
+        })
     }
 
     fun downloadPhotos(allowPlayback: Boolean = false) {
@@ -237,6 +287,7 @@ class WaylineTaskVM : ViewModel() {
     }
 
     fun onPilotDisconnected() {
+        MediaManager.cancelBoundaryCapture()
         MediaManager.cancelDownload()
         MediaManager.endJob()
         WaylineManager.release()
@@ -310,7 +361,9 @@ class WaylineTaskVM : ViewModel() {
 
     private fun finishTaskIfReady() {
         val job = currentJob ?: return
-        if (!finalSyncFinished || !finalizingFinished || mediaSyncRunning || completionInFlight || completionFinished) return
+        if (!finalSyncFinished || !finalizingFinished || mediaSyncRunning || completionInFlight ||
+            completionFinished
+        ) return
         val jobAssets = AssetUploadManager.queue.value.orEmpty().filter { it.jobId == job.jobId }
         if (jobAssets.any { it.state != dji.sample.flighttask.data.AssetState.UPLOADED }) return
         completionInFlight = true
@@ -360,6 +413,24 @@ class WaylineTaskVM : ViewModel() {
         scheduleFinalSync(job, 0, callback)
     }
 
+    /**
+     * 收尾同步入口：清单冻结后以「已同步照片数 == 总数」统一判定（0 张时 0 == 0 同样成立）。
+     * 已全部同步则直接视为同步完成并尝试结束工单；否则走拉取流程补齐。
+     */
+    private fun syncFinalMedia(job: Job, callback: ResultCallback<Unit>?) {
+        MediaManager.photoSyncCounts(job.jobId) { total, downloaded ->
+            if (currentJob?.jobId != job.jobId) return@photoSyncCounts
+            if (downloaded < total || mediaSyncRunning) {
+                requestMediaSync(job, finalAttempt = true, attemptCallback = callback)
+                return@photoSyncCounts
+            }
+            mediaRetryCount = 0
+            finalSyncFinished = true
+            callback?.onSuccess(Unit)
+            finishTaskIfReady()
+        }
+    }
+
     private fun scheduleFinalSync(job: Job, delayMillis: Long, callback: ResultCallback<Unit>? = null) {
         if (mediaSyncRunning || finalSyncScheduled) return
         finalSyncScheduled = true
@@ -372,7 +443,7 @@ class WaylineTaskVM : ViewModel() {
             MediaManager.endJob()
             MediaManager.freezeJobManifest(job.jobId, object : ResultCallback<Unit> {
                 override fun onSuccess(data: Unit) {
-                    requestMediaSync(job, finalAttempt = true, attemptCallback = callback)
+                    syncFinalMedia(job, callback)
                 }
 
                 override fun onFailure(error: Throwable) {

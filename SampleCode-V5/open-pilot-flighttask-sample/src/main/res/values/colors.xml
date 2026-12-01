@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    公共语义色。本次由标题栏连接状态徽章引入，取值对齐 open-pilot-patrol-sample 与
+    open-pilot-plugin-sample 的同一套 token，避免各页面自建色板。
+    徽章背景/描边/文字三件套按「已连接 / 不可用 / 中性」三档成组定义。
+-->
+<resources>
+    <!-- Connection badge: connected -->
+    <color name="badge_connected_bg">#FFFFFFFF</color>
+    <color name="badge_connected_text">#FF00C774</color>
+    <color name="badge_connected_border">#FF00C774</color>
+
+    <!-- Connection badge: disconnected / unavailable -->
+    <color name="badge_disconnected_bg">#FFFFEAEA</color>
+    <color name="badge_disconnected_text">#FFE03030</color>
+    <color name="badge_disconnected_border">#FFF5C0C0</color>
+
+    <!-- Connection badge: neutral (checking) -->
+    <color name="badge_unregistered_bg">#FFF5F5F5</color>
+    <color name="badge_unregistered_text">#FFA0A0A0</color>
+    <color name="badge_unregistered_border">#FFDCDCDC</color>
+
+    <!-- 状态圆点基准色，运行时按状态 tint -->
+    <color name="status_dot_default">#FFB0B0C8</color>
+</resources>

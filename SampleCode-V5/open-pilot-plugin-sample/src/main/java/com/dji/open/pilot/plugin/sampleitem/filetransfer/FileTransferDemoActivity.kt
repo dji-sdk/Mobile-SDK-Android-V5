@@ -37,6 +37,15 @@ class FileTransferDemoActivity : BaseDemoActivity() {
                 destination.name
             )
         }
+        viewModel.deleteCandidates.observe(this) { files ->
+            if (files.isNullOrEmpty()) {
+                return@observe
+            }
+            viewModel.consumeDeleteCandidates()
+            initPopupNumberPicker(files, 0) { index ->
+                viewModel.delete(files[index])
+            }
+        }
         viewModel.toastMessage.observe(this) { message ->
             if (message.isNullOrEmpty()) {
                 return@observe
@@ -45,7 +54,7 @@ class FileTransferDemoActivity : BaseDemoActivity() {
             viewModel.consumeToast()
         }
         viewModel.isOperating.observe(this) { operating ->
-            listOf(binding.btnDestination, binding.btnUpload).forEach { view ->
+            listOf(binding.btnDestination, binding.btnUpload, binding.btnDelete).forEach { view ->
                 view.isEnabled = !operating
                 view.alpha = if (operating) 0.5f else 1f
             }
@@ -62,6 +71,7 @@ class FileTransferDemoActivity : BaseDemoActivity() {
             }
         }
         binding.btnUpload.setOnClickListener { filePicker.launch("*/*") }
+        binding.btnDelete.setOnClickListener { viewModel.queryDeleteCandidates() }
     }
 
     private fun initPopupNumberPicker(

@@ -70,4 +70,40 @@
         <item name="android:fadeScrollbars">true</item>
     </style>
 
+    <!-- 多路视频解码 cell：RadioGroup 分组标题 -->
+    <style name="CameraStreamCellGroupTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/card_desc_text</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 多路视频解码 cell：分组内单选项 -->
+    <style name="CameraStreamCellRadio">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:buttonTint">@color/uxsdk_blue_2</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingVertical">1dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/top_bar_title</item>
+        <item name="android:textSize">10sp</item>
+    </style>
+
+    <!-- 多路视频解码 cell：按钮横滚条内的操作按钮（沿用插件白底蓝描边风格） -->
+    <style name="CameraStreamCellButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:background">@drawable/bg_key_action_btn_outline</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">7dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/uxsdk_blue_2</item>
+        <item name="android:textSize">10sp</item>
+    </style>
+
 </resources>

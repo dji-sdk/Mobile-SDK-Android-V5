@@ -1,9 +1,9 @@
 ext {
     deps = [:]
     //DJI MSDK V5包
-    deps.aircraft = "com.dji:dji-sdk-v5-aircraft:5.20.1"
-    deps.aircraftProvided = "com.dji:dji-sdk-v5-aircraft-provided:5.20.1"
-    deps.networkImp = "com.dji:dji-sdk-v5-networkImp:5.20.1"
+    deps.aircraft = "com.dji:dji-sdk-v5-aircraft:5.21.0"
+    deps.aircraftProvided = "com.dji:dji-sdk-v5-aircraft-provided:5.21.0"
+    deps.networkImp = "com.dji:dji-sdk-v5-networkImp:5.21.0"
 
     //三方依赖库
     deps.gson = 'com.google.code.gson:gson:2.9.1'

@@ -1,4 +1,4 @@
-# DJI Mobile SDK for Android V5 Latest Version V5.20.1
+# DJI Mobile SDK for Android V5 Latest Version V5.21.0
 
 [中文版](README.md)
 
@@ -34,7 +34,7 @@ For further detail on how to integrate the DJI Android SDK into your Android Stu
 
 ## AAR Explanation
 
-> **Notice:** sdkVersion = 5.20.1
+> **Notice:** sdkVersion = 5.21.0
 
 | SDK package | Explanation | How to use|
 | :---------------: | :-----------------:  | :---------------: |

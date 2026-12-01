@@ -34,8 +34,10 @@ import java.io.File
  * 职责：
  * - 持有 [MediaDataCenter] 的 MediaManager 引用，集中处理列表拉取、回放模式、相机操作与文件下载。
  * - 精确管理监听器所有权（媒体列表状态 / Key 回放状态），禁止 `removeAll...Listener()`。
- * - 一次性远端操作带 15s 超时；流式下载带 30s 空闲超时，数据续期节流 2s。
+ * - 一次性远端操作带 15s 整体超时与断连收敛，避免远端静默无回调时页面卡在 loading。
+ * - 下载是流式长任务，改用 30s **空闲**超时（有数据到达就续期），不限制总时长，大文件不会被误杀。
  * - 下载统一走 [MediaDownloadSession]，按到达顺序顺序写入，每次覆盖旧文件（offset=0，不续传）。
+ * - 每次下载持有单调递增的序号，超时 / 取消 / 释放时先 stopPull 再收敛，旧任务的迟到回调一律丢弃。
  *
  * 能力边界：REMOTE 模式下删除与视频播放不受支持，本 ViewModel 不调用相关 API。
  * Activity 传入 app-specific 目录（[downloadSelectedFile] / [downloadSelectedFiles] / [parseThermal]），
@@ -45,11 +47,28 @@ class MediaTaskDemoViewModel : ViewModel() {
 
     private companion object {
         const val TAG = "MediaTaskDemoViewModel"
+
+        /** 一次性请求（拉列表 / 进回放 / 读 XMP 等）的整体超时。 */
         const val OPERATION_TIMEOUT_MS = 15_000L
+
+        /**
+         * 下载的**空闲**超时：只有持续这么久没有任何数据到达才判失败。
+         *
+         * 下载是流式长任务，其总耗时正比于文件大小，绝不能套用 [OPERATION_TIMEOUT_MS]
+         * 这类一次性请求的整体超时，否则大视频必然被误判为失败。
+         */
+        const val DOWNLOAD_IDLE_TIMEOUT_MS = 30_000L
+
+        /** 媒体线程续期空闲超时的节流间隔，避免高速下载把主线程消息队列刷爆。 */
+        const val DOWNLOAD_TIMEOUT_RENEW_INTERVAL_MS = 2_000L
+
+        /** [activeDownloadSequence] 的空值，表示当前没有进行中的下载。 */
+        const val NO_ACTIVE_DOWNLOAD = 0L
 
         const val TIMEOUT_PULL = "pull"
         const val TIMEOUT_PLAYBACK = "playback"
         const val TIMEOUT_PREVIEW = "preview"
+        const val TIMEOUT_DOWNLOAD = "download"
         const val TIMEOUT_XMP = "xmp"
         const val TIMEOUT_THERMAL = "thermal"
         const val TIMEOUT_CAMERA_OP = "camera_op"
@@ -73,18 +92,25 @@ class MediaTaskDemoViewModel : ViewModel() {
     private var listenerRegistered = false
     private var playbackEnteredByPage = false
 
-    private data class DownloadOutcome(val state: DownloadUiState, val toastResId: Int)
-    private enum class DownloadSettlement { FINISHED, STOPPED, STOP_UNCONFIRMED }
+    private var downloadSession: MediaDownloadSession? = null
+    private var pendingDownloadFile: MediaFile? = null
+    private var pendingDownloadForBatch = false
+    private var downloadStartedAtMs = 0L
 
-    /** Callback ownership never changes, even when the next item has the same file index/name. */
-    private class DownloadItem(val file: MediaFile, val task: MediaDownloadTask, val isBatchItem: Boolean) {
-        var idleTimeout: Runnable? = null
-        var stopTimeout: Runnable? = null
-        var shouldPublish = true
-    }
+    /** 单调递增的下载序号，每启动一次下载 +1，用于给回调做归属校验。 */
+    private var downloadSequence = NO_ACTIVE_DOWNLOAD
 
-    // Only accessed on main; media callbacks use their captured task, never this pointer for IO.
-    private var activeDownload: DownloadItem? = null
+    /**
+     * 当前有效的下载序号；被超时 / 取消 / 页面释放置为 [NO_ACTIVE_DOWNLOAD]。
+     *
+     * 媒体线程与主线程都会读写，必须 volatile。
+     */
+    @Volatile
+    private var activeDownloadSequence = NO_ACTIVE_DOWNLOAD
+
+    /** 上次续期空闲超时的时刻（[SystemClock.elapsedRealtime]），仅用于媒体线程节流。 */
+    @Volatile
+    private var lastTimeoutRenewAtMs = 0L
 
     private val batchQueue = ArrayDeque<MediaFile>()
     private var batchBaseDir: File? = null
@@ -130,7 +156,10 @@ class MediaTaskDemoViewModel : ViewModel() {
 
     private fun onDisconnected() {
         clearAllTimeouts()
-        abandonDownload()
+        closeDownloadSession()
+        batchQueue.clear()
+        batchBaseDir = null
+        batchItemSettled = true
         settleLoadingOnDisconnect()
     }
 
@@ -154,7 +183,9 @@ class MediaTaskDemoViewModel : ViewModel() {
     fun releasePageResources() {
         Log.i(TAG, "releasePageResources")
         clearAllTimeouts()
-        abandonDownload()
+        batchQueue.clear()
+        batchBaseDir = null
+        batchItemSettled = true
 
         mediaManager.stopPullMediaFileListFromCamera()
 
@@ -163,6 +194,10 @@ class MediaTaskDemoViewModel : ViewModel() {
             listenerRegistered = false
         }
         keyManager.cancelListen(keyListenerOwner)
+
+        stopActiveDownloadQuietly()
+        closeDownloadSession()
+        pendingDownloadFile = null
 
         // 本页进入的回放模式只在本页退出时恢复；不使用全局 release()，避免影响其他页面。
         if (playbackEnteredByPage) {
@@ -188,10 +223,7 @@ class MediaTaskDemoViewModel : ViewModel() {
                 contentState = ContentUiState.IDLE,
                 downloadState = DownloadUiState.IDLE,
                 downloadProgress = 0,
-                isDownloadIndeterminate = false,
-                downloadReceivedBytes = 0L,
-                downloadSpeedBytesPerSecond = 0L,
-                operationInProgress = false
+                downloadSpeedBytesPerSecond = 0L
             )
         }
     }
@@ -389,8 +421,6 @@ class MediaTaskDemoViewModel : ViewModel() {
                 previewBitmap = null,
                 downloadState = DownloadUiState.IDLE,
                 downloadProgress = 0,
-                isDownloadIndeterminate = false,
-                downloadReceivedBytes = 0L,
                 downloadSpeedBytesPerSecond = 0L,
                 xmpFileState = DetailUiState.IDLE,
                 xmpFileData = null,
@@ -429,8 +459,6 @@ class MediaTaskDemoViewModel : ViewModel() {
                 previewIsThumbnail = false,
                 downloadState = DownloadUiState.IDLE,
                 downloadProgress = 0,
-                isDownloadIndeterminate = false,
-                downloadReceivedBytes = 0L,
                 downloadSpeedBytesPerSecond = 0L,
                 xmpFileState = DetailUiState.IDLE,
                 xmpFileData = null,
@@ -546,7 +574,7 @@ class MediaTaskDemoViewModel : ViewModel() {
 
     /** 下载当前选中文件。 */
     fun downloadSelectedFile(baseDir: File) {
-        if (activeDownload != null || _uiState.value?.operationInProgress == true) {
+        if (_uiState.value?.operationInProgress == true) {
             return
         }
         val file = _uiState.value?.selectedFile ?: return
@@ -555,7 +583,7 @@ class MediaTaskDemoViewModel : ViewModel() {
 
     /** 串行下载所有已选文件，逐项汇总结果。 */
     fun downloadSelectedFiles(baseDir: File) {
-        if (activeDownload != null || _uiState.value?.operationInProgress == true) {
+        if (_uiState.value?.operationInProgress == true) {
             return
         }
         val files = selectedFiles()
@@ -586,27 +614,16 @@ class MediaTaskDemoViewModel : ViewModel() {
     }
 
     private fun startDownload(baseDir: File, file: MediaFile, forBatch: Boolean) {
-        if (activeDownload != null) return
         if (forBatch) {
             batchItemSettled = false
         }
-        val expectedSize = file.fileSize
-        updateState {
-            it.copy(
-                downloadState = DownloadUiState.IDLE,
-                downloadProgress = 0,
-                isDownloadIndeterminate = expectedSize <= 0L,
-                downloadReceivedBytes = 0L,
-                downloadSpeedBytesPerSecond = 0L
-            )
-        }
         if (!isConnected()) {
-            updateState { it.copy(downloadState = DownloadUiState.FAILED) }
             if (forBatch) {
                 settleBatch(false)
             }
             return
         }
+        closeDownloadSession()
         val session = try {
             MediaDownloadSession.open(baseDir, file.fileName ?: "")
         } catch (e: Exception) {
@@ -618,190 +635,206 @@ class MediaTaskDemoViewModel : ViewModel() {
             }
             return
         }
-        val item = DownloadItem(file, MediaDownloadTask(session, expectedSize, SystemClock.elapsedRealtime()), forBatch)
-        activeDownload = item
+        downloadSession = session
+        pendingDownloadFile = file
+        pendingDownloadForBatch = forBatch
+        downloadStartedAtMs = System.currentTimeMillis()
+        val sequence = ++downloadSequence
+        activeDownloadSequence = sequence
 
-        updateState { it.copy(downloadState = DownloadUiState.RUNNING) }
-        renewDownloadTimeout(item)
+        updateState {
+            it.copy(downloadState = DownloadUiState.RUNNING, downloadProgress = 0, downloadSpeedBytesPerSecond = 0L)
+        }
+        renewDownloadTimeout(sequence)
 
         // 方案 B2：offset 固定 0，覆盖式全量下载，不做断点续传。
-        file.pullOriginalMediaFileFromCamera(0L, DownloadCallback(item))
+        file.pullOriginalMediaFileFromCamera(0L, DownloadCallback(sequence, forBatch))
     }
 
-    private inner class DownloadCallback(private val item: DownloadItem) : MediaFileDownloadListener {
+    /**
+     * 单次下载的回调。
+     *
+     * [sequence] 用于归属校验：超时 / 取消 / 页面释放之后，旧任务的迟到回调会被直接丢弃，
+     * 不会污染下一个下载任务的状态（批量串行场景尤其关键）。
+     */
+    private inner class DownloadCallback(
+        private val sequence: Long,
+        private val isBatchItem: Boolean
+    ) : MediaFileDownloadListener {
+
         override fun onStart() {
-            Log.i(TAG, "download start: ${item.file.fileName}")
+            Log.i(TAG, "download start, sequence=$sequence")
         }
 
         override fun onProgress(total: Long, current: Long) {
-            val nowMs = SystemClock.elapsedRealtime()
-            if (!item.task.recordProgress(nowMs)) return
-            runOnMain {
-                if (activeDownload !== item || !item.task.isRunning()) return@runOnMain
-                renewDownloadTimeout(item)
-                // SDK current/total count an individual CSDK request, not the whole file.
-                publishDownloadProgress(item)
+            if (sequence != activeDownloadSequence) {
+                return
+            }
+            // SDK 已把本回调切到主线程，可直接续期空闲超时。
+            renewDownloadTimeout(sequence)
+            val percent = if (total > 0) {
+                ((current * 100) / total).toInt().coerceIn(0, 100)
+            } else {
+                0
+            }
+            val elapsedMs = (System.currentTimeMillis() - downloadStartedAtMs).coerceAtLeast(1L)
+            val speed = current * 1000 / elapsedMs
+            updateStateOnMain {
+                it.copy(downloadProgress = percent, downloadSpeedBytesPerSecond = speed)
             }
         }
 
         override fun onRealtimeDataUpdate(data: ByteArray, position: Long) {
-            // SDK position is the fixed initial offset; write sequentially to this callback's session.
-            try {
-                if (item.task.append(data, SystemClock.elapsedRealtime())) {
-                    mainHandler.post {
-                        renewDownloadTimeout(item)
-                        publishDownloadProgress(item)
-                    }
-                }
-            } catch (exception: Exception) {
-                // append already entered STOPPING under its lock, before posting to main.
-                Log.e(TAG, "write download data failed", exception)
-                runOnMain {
-                    requestDownloadStop(item, DownloadOutcome(DownloadUiState.FAILED, R.string.media_download_failed))
-                }
+            // position 不随数据流递增（SDK 固定返回初始 offset），忽略，按到达顺序顺序写入。
+            if (sequence != activeDownloadSequence) {
+                return
             }
+            val active = downloadSession ?: return
+            try {
+                active.append(data)
+            } catch (e: Exception) {
+                // 写盘失败后继续下载没有意义，落盘内容必然残缺，直接中止并停掉底层任务。
+                Log.e(TAG, "write download data failed", e)
+                mainHandler.post {
+                    abortActiveDownload(sequence, DownloadUiState.FAILED, R.string.media_download_failed)
+                }
+                return
+            }
+            renewDownloadTimeoutFromDataThread(sequence)
         }
 
         override fun onFinish() {
-            runOnMain { finishDownloadItem(item) }
+            // 中止后底层仍会回调 onFinish，此时会话已关闭，必须先做归属校验再访问文件句柄。
+            if (sequence != activeDownloadSequence) {
+                return
+            }
+            // 远端在“已完整下载”场景也会回调 onFinish，必须用本地长度校验兜底。
+            val expectedSize = pendingDownloadFile?.fileSize ?: 0L
+            if (downloadSession?.isComplete(expectedSize) == true) {
+                finishDownloadItem(sequence, DownloadUiState.SUCCEEDED, isBatchItem, R.string.media_download_completed)
+            } else {
+                finishDownloadItem(sequence, DownloadUiState.FAILED, isBatchItem, R.string.media_download_incomplete)
+            }
         }
 
         override fun onFailure(error: IDJIError) {
             Log.w(TAG, "download failed: ${error.description()}")
-            runOnMain {
-                finishDownloadItem(item, DownloadOutcome(DownloadUiState.FAILED, R.string.media_download_failed))
-            }
+            finishDownloadItem(sequence, DownloadUiState.FAILED, isBatchItem, R.string.media_download_failed)
         }
     }
 
-    /** Read a fresh snapshot on main so delayed callbacks cannot publish stale progress. */
-    private fun publishDownloadProgress(item: DownloadItem) {
-        if (activeDownload !== item || !item.task.isRunning()) return
-        val snapshot = item.task.progressSnapshot(SystemClock.elapsedRealtime())
-        updateState {
-            it.copy(
-                downloadProgress = snapshot.percent ?: 0,
-                isDownloadIndeterminate = snapshot.percent == null,
-                downloadReceivedBytes = snapshot.receivedBytes,
-                downloadSpeedBytesPerSecond = snapshot.speedBytesPerSecond
-            )
-        }
-    }
-
+    /** 用户主动取消当前下载。 */
     fun cancelDownload() {
-        runOnMain {
-            clearDownloadBatch()
-            val item = activeDownload ?: return@runOnMain
-            item.task.beginStop()
-            requestDownloadStop(item, DownloadOutcome(DownloadUiState.CANCELLED, R.string.media_download_cancelled))
+        val sequence = activeDownloadSequence
+        if (sequence == NO_ACTIVE_DOWNLOAD) {
+            updateState { it.copy(downloadState = DownloadUiState.CANCELLED, downloadSpeedBytesPerSecond = 0L) }
+            return
         }
+        abortActiveDownload(sequence, DownloadUiState.CANCELLED, R.string.media_download_cancelled)
     }
 
-    /** Idle and stop deadlines are separate, so queued progress can never replace the stop fallback. */
-    private fun renewDownloadTimeout(item: DownloadItem) {
-        if (activeDownload !== item || !item.task.isRunning()) return
-        item.idleTimeout?.let { mainHandler.removeCallbacks(it) }
-        val timeout = Runnable {
-            if (activeDownload !== item) return@Runnable
-            if (item.task.beginIdleStop(SystemClock.elapsedRealtime())) {
-                requestDownloadStop(item, DownloadOutcome(DownloadUiState.FAILED, R.string.media_download_timeout))
-            } else {
-                renewDownloadTimeout(item)
-            }
+    /**
+     * 中止当前下载：先真正停掉底层任务，再收敛 UI 与批量队列。必须在主线程调用。
+     *
+     * 只丢弃本地会话是不够的——底层 MediaFileDataTask 会继续推数据，
+     * 批量模式下会与下一个文件的下载并发、互相污染。
+     * stopPull 自身也可能静默无回调，因此再挂一道兜底超时强制收敛。
+     */
+    private fun abortActiveDownload(sequence: Long, result: DownloadUiState, toastResId: Int) {
+        if (sequence != activeDownloadSequence) {
+            return
         }
-        item.idleTimeout = timeout
-        mainHandler.postDelayed(timeout, item.task.idleRemainingMs(SystemClock.elapsedRealtime()))
-    }
-
-    /** Called on main after the task has blocked IO; close locally even if remote stop fails. */
-    private fun requestDownloadStop(item: DownloadItem, outcome: DownloadOutcome) {
-        if (activeDownload !== item || !item.task.claimStopRequest(SystemClock.elapsedRealtime())) return
-        item.idleTimeout?.let { mainHandler.removeCallbacks(it) }
-        item.idleTimeout = null
-        closeDownloadTask(item)
-        val timeout = Runnable {
-            Log.w(TAG, "stop download no response: ${item.file.fileName}")
-            finishDownloadItem(item, outcome, DownloadSettlement.STOP_UNCONFIRMED)
+        val isBatchItem = pendingDownloadForBatch
+        val file = pendingDownloadFile
+        if (file == null) {
+            finishDownloadItem(sequence, result, isBatchItem, toastResId)
+            return
         }
-        item.stopTimeout = timeout
-        mainHandler.postDelayed(timeout, item.task.stopRemainingMs(SystemClock.elapsedRealtime()))
-        val callback = object : CommonCallbacks.CompletionCallback {
+        scheduleTimeout(TIMEOUT_DOWNLOAD) {
+            Log.w(TAG, "stop download no response, force settle, sequence=$sequence")
+            finishDownloadItem(sequence, result, isBatchItem, toastResId)
+        }
+        file.stopPullOriginalMediaFileFromCamera(object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
-                runOnMain { finishDownloadItem(item, outcome, DownloadSettlement.STOPPED) }
+                finishDownloadItem(sequence, result, isBatchItem, toastResId)
             }
 
             override fun onFailure(error: IDJIError) {
                 Log.w(TAG, "stop download failed: ${error.description()}")
-                runOnMain { finishDownloadItem(item, outcome, DownloadSettlement.STOP_UNCONFIRMED) }
+                finishDownloadItem(sequence, result, isBatchItem, toastResId)
+            }
+        })
+    }
+
+    /** 页面释放时停掉进行中的底层下载任务，防止任务泄漏后继续推数据。 */
+    private fun stopActiveDownloadQuietly() {
+        if (activeDownloadSequence == NO_ACTIVE_DOWNLOAD) {
+            return
+        }
+        pendingDownloadFile?.stopPullOriginalMediaFileFromCamera(object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                Log.i(TAG, "stop download on release success")
+            }
+
+            override fun onFailure(error: IDJIError) {
+                Log.w(TAG, "stop download on release failed: ${error.description()}")
+            }
+        })
+    }
+
+    /**
+     * 续期下载空闲超时。只有持续 [DOWNLOAD_IDLE_TIMEOUT_MS] 无数据到达才判失败，
+     * 不对下载总时长设限，因此大文件不会被误杀。必须在主线程调用。
+     */
+    private fun renewDownloadTimeout(sequence: Long) {
+        if (sequence != activeDownloadSequence) {
+            return
+        }
+        lastTimeoutRenewAtMs = SystemClock.elapsedRealtime()
+        scheduleTimeout(TIMEOUT_DOWNLOAD, DOWNLOAD_IDLE_TIMEOUT_MS) {
+            Log.w(TAG, "download idle timeout, sequence=$sequence")
+            abortActiveDownload(sequence, DownloadUiState.FAILED, R.string.media_download_timeout)
+        }
+    }
+
+    /** 媒体线程调用：节流后切回主线程续期，避免高速下载把主线程消息队列刷爆。 */
+    private fun renewDownloadTimeoutFromDataThread(sequence: Long) {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - lastTimeoutRenewAtMs < DOWNLOAD_TIMEOUT_RENEW_INTERVAL_MS) {
+            return
+        }
+        lastTimeoutRenewAtMs = nowMs
+        mainHandler.post { renewDownloadTimeout(sequence) }
+    }
+
+    /**
+     * 收敛单次下载的最终结果。[sequence] 不是当前有效下载时直接丢弃，保证同一次下载只结算一次。
+     */
+    private fun finishDownloadItem(
+        sequence: Long,
+        result: DownloadUiState,
+        isBatchItem: Boolean,
+        toastResId: Int
+    ) {
+        runOnMain {
+            if (sequence != activeDownloadSequence) {
+                return@runOnMain
+            }
+            clearTimeout(TIMEOUT_DOWNLOAD)
+            // 内部会把 activeDownloadSequence 置为 NO_ACTIVE_DOWNLOAD，使后续迟到回调全部失效。
+            closeDownloadSession()
+            updateState {
+                it.copy(
+                    downloadState = result,
+                    downloadProgress = if (result == DownloadUiState.SUCCEEDED) 100 else it.downloadProgress,
+                    downloadSpeedBytesPerSecond = 0L
+                )
+            }
+            showToast(toastResId)
+            if (isBatchItem) {
+                settleBatch(result == DownloadUiState.SUCCEEDED)
             }
         }
-        try {
-            item.file.stopPullOriginalMediaFileFromCamera(callback)
-        } catch (exception: Exception) {
-            Log.e(TAG, "stop download threw", exception)
-            finishDownloadItem(item, outcome, DownloadSettlement.STOP_UNCONFIRMED)
-        }
-    }
-
-    /** All terminal callbacks arrive here on main and claim settlement exactly once. */
-    private fun finishDownloadItem(
-        item: DownloadItem,
-        outcome: DownloadOutcome? = null,
-        settlement: DownloadSettlement = DownloadSettlement.FINISHED
-    ) {
-        if (activeDownload !== item) return
-        val canSettle = if (settlement == DownloadSettlement.FINISHED) item.task.settleRunning() else item.task.settleStopped()
-        if (!canSettle) return
-        // Settlement freezes append before size validation; no global session/file lookup.
-        val terminalOutcome = outcome ?: completedDownloadOutcome(item)
-        val snapshot = item.task.progressSnapshot(SystemClock.elapsedRealtime())
-        item.idleTimeout?.let { mainHandler.removeCallbacks(it) }
-        item.stopTimeout?.let { mainHandler.removeCallbacks(it) }
-        closeDownloadTask(item)
-        activeDownload = null
-        if (!item.shouldPublish) return
-        updateState {
-            it.copy(
-                downloadState = terminalOutcome.state,
-                downloadProgress = snapshot.percent ?: 0,
-                isDownloadIndeterminate = snapshot.percent == null,
-                downloadReceivedBytes = snapshot.receivedBytes,
-                downloadSpeedBytesPerSecond = 0L
-            )
-        }
-        showToast(terminalOutcome.toastResId)
-        if (settlement == DownloadSettlement.STOP_UNCONFIRMED) clearDownloadBatch()
-        if (item.isBatchItem && batchBaseDir != null) {
-            settleBatch(terminalOutcome.state == DownloadUiState.SUCCEEDED)
-        } else if (item.isBatchItem) {
-            updateState { it.copy(operationInProgress = false) }
-        }
-    }
-
-    private fun completedDownloadOutcome(item: DownloadItem): DownloadOutcome = try {
-        if (item.task.validateFinished()) {
-            DownloadOutcome(DownloadUiState.SUCCEEDED, R.string.media_download_completed)
-        } else {
-            DownloadOutcome(DownloadUiState.FAILED, R.string.media_download_incomplete)
-        }
-    } catch (exception: Exception) {
-        Log.e(TAG, "validate download failed", exception)
-        DownloadOutcome(DownloadUiState.FAILED, R.string.media_download_failed)
-    }
-
-    private fun clearDownloadBatch() {
-        batchQueue.clear()
-        batchBaseDir = null
-        batchItemSettled = true
-    }
-
-    /** Disconnect/release keep their existing UI cleanup; late stop callbacks must not republish. */
-    private fun abandonDownload() {
-        clearDownloadBatch()
-        val item = activeDownload ?: return
-        item.shouldPublish = false
-        item.task.beginStop()
-        requestDownloadStop(item, DownloadOutcome(DownloadUiState.CANCELLED, R.string.media_download_cancelled))
     }
 
     private fun settleBatch(success: Boolean) {
@@ -817,12 +850,15 @@ class MediaTaskDemoViewModel : ViewModel() {
         runNextBatchItem()
     }
 
-    private fun closeDownloadTask(item: DownloadItem) {
+    /** 关闭本地会话并作废当前下载序号，使底层任务的迟到回调全部失效。 */
+    private fun closeDownloadSession() {
+        activeDownloadSequence = NO_ACTIVE_DOWNLOAD
         try {
-            item.task.close()
+            downloadSession?.close()
         } catch (e: Exception) {
             Log.e(TAG, "close download session failed", e)
         }
+        downloadSession = null
     }
 
     // ---------------------------------------------------------------- XMP / 热解析
@@ -1091,14 +1127,19 @@ class MediaTaskDemoViewModel : ViewModel() {
         return true
     }
 
-    private fun scheduleTimeout(tag: String, onTimeout: () -> Unit) {
+    /**
+     * 挂一个以 [tag] 为键的超时任务，同 tag 会覆盖前一个（即续期）。
+     *
+     * @param delayMs 默认用一次性请求的整体超时；流式长任务（下载）须显式传空闲超时。
+     */
+    private fun scheduleTimeout(tag: String, delayMs: Long = OPERATION_TIMEOUT_MS, onTimeout: () -> Unit) {
         clearTimeout(tag)
         val runnable = Runnable {
             timeouts.remove(tag)
             onTimeout()
         }
         timeouts[tag] = runnable
-        mainHandler.postDelayed(runnable, OPERATION_TIMEOUT_MS)
+        mainHandler.postDelayed(runnable, delayMs)
     }
 
     private fun clearTimeout(tag: String) {
@@ -1118,11 +1159,12 @@ class MediaTaskDemoViewModel : ViewModel() {
         runOnMain { updateState(transform) }
     }
 
+    /** 已在主线程则直接执行，否则投递到主线程，避免重复 post 造成的时序抖动。 */
     private fun runOnMain(action: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             action()
         } else {
-            mainHandler.post { action() }
+            mainHandler.post(action)
         }
     }
 

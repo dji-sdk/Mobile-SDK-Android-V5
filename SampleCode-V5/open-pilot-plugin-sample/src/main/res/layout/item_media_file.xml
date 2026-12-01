@@ -52,18 +52,13 @@
                 android:background="@drawable/bg_media_selection_overlay"
                 android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/tv_selection_badge"
+            <View
+                android:id="@+id/view_selection_badge"
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="top|end"
                 android:layout_margin="3dp"
                 android:background="@drawable/bg_media_selection_badge"
-                android:gravity="center"
-                android:text="@string/media_selected_mark"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
                 android:visibility="gone" />
         </FrameLayout>
 

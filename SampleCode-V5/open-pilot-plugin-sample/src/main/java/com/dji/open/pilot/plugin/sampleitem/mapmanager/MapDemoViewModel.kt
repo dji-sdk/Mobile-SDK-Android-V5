@@ -1,9 +1,11 @@
 package com.dji.open.pilot.plugin.sampleitem.mapmanager
 
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -15,15 +17,18 @@ import com.dji.open.pilot.plugin.common.drawing.FloatingWindowOwner
 import com.dji.open.pilot.plugin.common.drawing.NavBarHelper
 import com.dji.open.pilot.plugin.main.PluginApplication
 import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapBatchDrawer
+import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapCenterModeDrawer
 import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapElementDrawer
 import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapLayerDrawer
 import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapWidgetDrawer
+import com.dji.open.pilot.plugin.sampleitem.mapmanager.drawing.MapZoomDrawer
 import dji.open.pilot.base.manager.OpenLocation
 import dji.open.pilot.base.manager.map.MapCircleOptions
 import dji.open.pilot.base.manager.map.MapDrawerType
 import dji.open.pilot.base.manager.map.MapElement
 import dji.open.pilot.base.manager.map.MapElementColor
 import dji.open.pilot.base.manager.map.MapMarkerOptions
+import dji.open.pilot.base.manager.map.MapMarkerTextConfig
 import dji.open.pilot.base.manager.map.MapPolygonOptions
 import dji.open.pilot.base.manager.map.MapPolylineOptions
 import dji.open.pilot.base.manager.map.MapState
@@ -31,6 +36,8 @@ import dji.open.pilot.base.manager.map.MapWidget
 import dji.open.pilot.base.manager.map.MapWidgetItem
 import dji.open.pilot.base.manager.map.MapWidgetItemType
 import dji.open.pilot.base.manager.map.MapWidgetLayer
+import dji.open.pilot.base.manager.map.RemoteMapCenterConfig
+import dji.open.pilot.base.manager.map.RemoteMapCenterMode
 import dji.open.pilot.base.ui.RemoteView
 import dji.open.pilot.base.ui.model.RemoteViewProperty
 import dji.open.pilot.base.ui.model.VisibilityType
@@ -39,6 +46,7 @@ import dji.open.pilot.client.manager.ui.MapWidgetManager
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
 import dji.v5.ux.remoteview.RemoteViewHelper
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -46,7 +54,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 职责：
  * - 地图状态监听常开：悬浮窗绘制时 addMapStateListener，onCleared 时 removeMapStateListener
- * - 悬浮窗一次性绘制 NavBar + 可用用例容器（控件 / 批量 / 图层 / 元素）
+ * - 悬浮窗一次性绘制 NavBar + 两个用例容器（缩放级别 / 中心点模式）
+ * - setZoomLevel / setMapCenterMode 调度到 MapWidgetManager
  * - MapState 回调实时回显到每个用例结果卡片；操作结果回写结果卡片 + Toast
  */
 class MapDemoViewModel : ViewModel() {
@@ -54,15 +63,20 @@ class MapDemoViewModel : ViewModel() {
     companion object {
         private const val TAG = "MapDemoViewModel"
         private const val OWNER_TAG = "map_manager"
+        /** 缩放级别单次增减步长 */
+        private const val ZOOM_STEP = 1f
+        /** 跳转地图页后设置的目标比例尺 */
+        private const val TARGET_ZOOM = 18f
 
         // marker 图标（webp/png，服务端 BitmapFactory 解码，不支持 svg）
         private const val ICON_RC = "map_marker_rc.png"
         private const val ICON_DIRECTION = "map_marker_direction.png"
         private const val ICON_CENTER = "map_marker_center.png"
 
+        // 文字标注（drawerType 同为 MARKER，但不设 icon、只设 textConfig）
+        // 与图标 Marker 共用 drawerType，故用 name 前缀区分，增删互不干扰
+        private const val TEXT_MARKER_NAME = "text_marker"
     }
-
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     val selectedType = MutableLiveData<MapCaseType?>(null)
 
@@ -72,37 +86,57 @@ class MapDemoViewModel : ViewModel() {
     /** 各用例对应的容器 viewId（用于切换 VISIBILITY） */
     private val containerIds = mutableMapOf<MapCaseType, String>()
 
-    // 容器可见性的唯一事实来源，仅在主线程读写；selectedType 只通知 Activity。
-    // postValue 异步更新，Activity 菜单也会修改 selectedType，不能据此切换容器。
+    /**
+     * 当前处于 VISIBLE 状态的用例，是悬浮窗容器可见性的唯一事实来源。
+     *
+     * 不复用 selectedType：MutableLiveData.postValue 为异步投递，
+     * 相邻两次切换会读到尚未刷新的旧值，导致多个容器同时可见。
+     * selectedType 仅承担 Activity 侧 UI 通知。
+     *
+     * 线程约束：仅在主线程读写（initAllLayouts 由按钮点击触发，
+     * 切换由 NavBarHelper 的 mainHandler 投递），故无需 @Volatile。
+     */
     private var currentVisibleType: MapCaseType? = null
 
     /** NavBar 标题组件 */
     private var navBarTitle: dji.v5.ux.remoteview.RemoteText? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var cleared = false
     private val initialized = AtomicBoolean(false)
     private var drawingContext: DrawingContext? = null
 
-    /** 最近一次 MapState 回调缓存，供回显使用 */
-    @Volatile
+    /** 最近一次 MapState 回调缓存，供缩放增量计算与回显使用 */
     private var lastMapState: MapState = MapState()
 
     /** 地图状态监听器：常开，回调时缓存并刷新所有用例结果卡片 */
     private val mapStateListener = IMapStateListener { state ->
-        lastMapState = state
-        Log.i(TAG, "onUpdate: $state")
-        refreshAllStateHeaders()
+        runOnMain {
+            lastMapState = state
+            Log.i(TAG, "onUpdate: $state")
+            refreshAllStateHeaders()
+            // 跳转地图页后待设置的比例尺：地图就绪后执行一次
+            if (state.isMapReady) {
+                val z = pendingZoom ?: return@runOnMain
+                pendingZoom = null
+                MapWidgetManager.getInstance().setZoomLevel(z, object : CommonCallbacks.CompletionCallback {
+                    override fun onSuccess() { Log.i(TAG, "pending setZoomLevel($z) success") }
+                    override fun onFailure(error: IDJIError) { Log.e(TAG, "pending setZoomLevel failed: ${error.description()}") }
+                })
+                Log.w(TAG, "pending setZoomLevel($z) skipped: setZoomLevel not implemented yet")
+            }
+        }
     }
+
+    /** 跳转地图页后待设置的目标比例尺；地图就绪后由监听器执行一次 */
+    private var pendingZoom: Float? = null
 
     // ── 悬浮窗绘制 ──────────────────────────────────────────────────────────
 
+    @MainThread
     fun initAllLayouts() {
         if (!initialized.compareAndSet(false, true)) return
 
-        drawingContext = null
-        currentVisibleType = null
-        navBarTitle = null
-        containerIds.clear()
-        resultTextIds.clear()
         val helper = RemoteViewHelper.floatingBoxHelper
         helper.clearLayout()
         helper.setPageLayoutParamWrapContent()
@@ -117,14 +151,14 @@ class MapDemoViewModel : ViewModel() {
         root.addToRoot(null)
 
         // NavBar
-        val initialType = selectedType.value?.takeIf { it in MapCaseType.VISIBLE_CASES } ?: MapCaseType.WIDGET
+        val initialType = MapCaseType.WIDGET
         navBarTitle = NavBarHelper.draw(ctx, root, initialType.displayNameRes,
-            onPrev = { if (isCurrentLayout(ctx)) switchToPrev() },
-            onNext = { if (isCurrentLayout(ctx)) switchToNext() }
+            onPrev = { switchToPrev() },
+            onNext = { switchToNext() }
         )
 
         // 为每个用例绘制容器
-        MapCaseType.VISIBLE_CASES.forEach { type ->
+        MapCaseType.values().forEach { type ->
             val container = helper.createLinearLayoutVertical().apply {
                 setWidth(RemoteView.MATCH_PARENT)
                 setHeight(RemoteView.WRAP_CONTENT)
@@ -135,21 +169,26 @@ class MapDemoViewModel : ViewModel() {
 
             val resultId = when (type) {
                 MapCaseType.WIDGET -> MapWidgetDrawer.draw(ctx, container,
-                    onAddMarker = { addMarker() }, onRemoveMarker = { removeWidgetOfType(MapDrawerType.MARKER) },
-                    onAddPolyline = { addPolyline() }, onRemovePolyline = { removeWidgetOfType(MapDrawerType.POLYLINE) },
-                    onAddPolygon = { addPolygon() }, onRemovePolygon = { removeWidgetOfType(MapDrawerType.POLYGON) },
-                    onAddCircle = { addCircle() }, onRemoveCircle = { removeWidgetOfType(MapDrawerType.CIRCLE) },
-                    onQuery = { queryWidgets() })
+                    onAddMarker = mainAction(::addMarker), onRemoveMarker = mainAction { removeWidgetOfType(MapDrawerType.MARKER) },
+                    onAddPolyline = mainAction(::addPolyline), onRemovePolyline = mainAction { removeWidgetOfType(MapDrawerType.POLYLINE) },
+                    onAddPolygon = mainAction(::addPolygon), onRemovePolygon = mainAction { removeWidgetOfType(MapDrawerType.POLYGON) },
+                    onAddCircle = mainAction(::addCircle), onRemoveCircle = mainAction { removeWidgetOfType(MapDrawerType.CIRCLE) },
+                    onAddMarkerText = mainAction(::addMarkerText), onRemoveMarkerText = mainAction(::removeMarkerTextWidgets),
+                    onQuery = mainAction(::queryWidgets))
                 MapCaseType.BATCH -> MapBatchDrawer.draw(ctx, container,
-                    onBatchAdd = { batchAdd() }, onBatchUpdate = { batchUpdate() }, onBatchRemove = { batchRemove() })
+                    onBatchAdd = mainAction(::batchAdd), onBatchUpdate = mainAction(::batchUpdate), onBatchRemove = mainAction(::batchRemove))
                 MapCaseType.LAYER -> MapLayerDrawer.draw(ctx, container,
-                    onTargetChanged = { layerTargetIndex = it },
-                    onBuild = { buildLayers() }, onHide = { setLayerVisible(false) }, onShow = { setLayerVisible(true) },
-                    onQuery = { queryLayer() }, onClear = { clearLayer() }, onRemove = { removeLayer() })
+                    onTargetChanged = { index -> runOnMain { layerTargetIndex = index } },
+                    onBuild = mainAction(::buildLayers), onHide = mainAction { setLayerVisible(false) }, onShow = mainAction { setLayerVisible(true) },
+                    onQuery = mainAction(::queryLayer), onClear = mainAction(::clearLayer), onRemove = mainAction(::removeLayer))
                 MapCaseType.ELEMENT -> MapElementDrawer.draw(ctx, container,
-                    onInsert = { insertElements() }, onQuery = { queryElements() }, onUpdate = { updateElements() },
-                    onDelete = { deleteElements() }, onToggleAr = { toggleArAnnotations() })
-                else -> error("Unsupported map case: $type")
+                    onInsert = mainAction(::insertElements), onQuery = mainAction(::queryElements), onUpdate = mainAction(::updateElements),
+                    onDelete = mainAction(::deleteElements), onToggleAr = mainAction(::toggleArAnnotations))
+                MapCaseType.ZOOM -> MapZoomDrawer.draw(ctx, container,
+                    onZoomIn = mainAction(::zoomIn), onZoomOut = mainAction(::zoomOut))
+                MapCaseType.CENTER_MODE -> MapCenterModeDrawer.draw(ctx, container,
+                    onFollowAircraft = mainAction { setCenterMode(RemoteMapCenterMode.FOLLOW_AIRCRAFT) },
+                    onFree = mainAction { setCenterMode(RemoteMapCenterMode.FREE) })
             }
             resultTextIds[type] = resultId
         }
@@ -158,49 +197,61 @@ class MapDemoViewModel : ViewModel() {
         ctx.addBackButton(root) { NavigationHelper.navigateToPluginApp() }
 
         FloatingWindowOwner.claim(OWNER_TAG)
-        currentVisibleType = initialType
 
         // 监听常开：注册后服务端会立即回推一次当前 MapState
         MapWidgetManager.getInstance().addMapStateListener(mapStateListener)
 
+        currentVisibleType = initialType
         selectedType.postValue(initialType)
         refreshAllStateHeaders()
     }
 
+    @MainThread
     fun drawAndNavigate() {
         if (!FloatingWindowOwner.isOwnedBy(OWNER_TAG)) {
             initialized.set(false)
         }
         initAllLayouts()
+        // 直接跳转到地图页，并把比例尺调整为 18
         NavigationHelper.navigateToPilotMap()
+        if (lastMapState.isMapReady) {
+            // 已就绪则立即设置（失败会在结果卡片提示）
+            MapWidgetManager.getInstance().setZoomLevel(TARGET_ZOOM, object :
+                CommonCallbacks.CompletionCallback {
+                override fun onSuccess() { Log.i(TAG, "setZoomLevel($TARGET_ZOOM) success") }
+                override fun onFailure(error: IDJIError) {
+                    showToast(str(R.string.map_zoom_call_failed, error.description()))
+                }
+            })
+            Log.w(TAG, "setZoomLevel($TARGET_ZOOM) skipped: setZoomLevel not implemented yet")
+        } else {
+            // 未就绪则挂起，等 MapState 就绪回调后执行一次
+            pendingZoom = TARGET_ZOOM
+        }
     }
 
     override fun onCleared() {
+        cleared = true
+        mainHandler.removeCallbacksAndMessages(null)
         super.onCleared()
-        if (elementControllerDelegate.isInitialized()) elementController.close()
         MapWidgetManager.getInstance().removeMapStateListener(mapStateListener)
     }
 
     // ── 切换用例 ────────────────────────────────────────────────────────────
 
-    // 在主线程实际执行点击时校验，拒绝排队中或重绘后迟到的旧箭头。
-    private fun isCurrentLayout(ctx: DrawingContext): Boolean =
-        drawingContext === ctx && FloatingWindowOwner.isOwnedBy(OWNER_TAG)
-
     private fun switchVisibility(newType: MapCaseType) {
         val helper = drawingContext?.helper ?: return
-        val oldType = currentVisibleType ?: return
+        val oldType = currentVisibleType
         if (oldType == newType) return
         navBarTitle?.apply {
             setTextByResId(newType.displayNameRes)
             syncToRemote()
         }
-        // 先隐藏旧容器，再显示新容器，避免中间态同时可见。
-        containerIds[oldType]?.let { id ->
-            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
-        }
         containerIds[newType]?.let { id ->
             helper.updateView(id, RemoteViewProperty.VISIBILITY, "0") // VISIBLE
+        }
+        oldType?.let { containerIds[it] }?.let { id ->
+            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
         }
         currentVisibleType = newType
         selectedType.postValue(newType)
@@ -208,20 +259,67 @@ class MapDemoViewModel : ViewModel() {
 
     private fun switchToPrev() {
         val current = currentVisibleType ?: return
-        val values = MapCaseType.VISIBLE_CASES
-        val currentIndex = values.indexOf(current)
-        val prev = if (currentIndex < 0) MapCaseType.WIDGET
-            else values[(currentIndex - 1 + values.size) % values.size]
+        val values = MapCaseType.values()
+        val prev = values[(current.ordinal - 1 + values.size) % values.size]
         switchVisibility(prev)
     }
 
     private fun switchToNext() {
         val current = currentVisibleType ?: return
-        val values = MapCaseType.VISIBLE_CASES
-        val currentIndex = values.indexOf(current)
-        val next = if (currentIndex < 0) MapCaseType.WIDGET
-            else values[(currentIndex + 1) % values.size]
+        val values = MapCaseType.values()
+        val next = values[(current.ordinal + 1) % values.size]
         switchVisibility(next)
+    }
+
+    // ── 用例：缩放级别 ────────────────────────────────────────────────────────
+
+    private fun zoomIn() = applyZoom(ZOOM_STEP)
+
+    private fun zoomOut() = applyZoom(-ZOOM_STEP)
+
+    private fun applyZoom(delta: Float) {
+        val state = lastMapState
+        if (!state.isMapReady) {
+            updateResult(MapCaseType.ZOOM, str(R.string.map_not_ready))
+            return
+        }
+        val target = state.zoom + delta
+        MapWidgetManager.getInstance().setZoomLevel(target, object :
+            CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                val msg = str(R.string.map_zoom_call_success, target)
+                updateResult(MapCaseType.ZOOM, msg)
+                showToast(msg)
+            }
+
+            override fun onFailure(error: IDJIError) {
+                val msg = str(R.string.map_zoom_call_failed, error.description())
+                updateResult(MapCaseType.ZOOM, msg)
+                showToast(msg)
+            }
+        }.onMain())
+        val msg = "setZoomLevel not implemented yet (target=$target)"
+        updateResult(MapCaseType.ZOOM, msg)
+        showToast(msg)
+    }
+
+    // ── 用例：中心点模式 ──────────────────────────────────────────────────────
+    private fun setCenterMode(mode: RemoteMapCenterMode) {
+        val config = RemoteMapCenterConfig().apply { setMode(mode.code) }
+        MapWidgetManager.getInstance().setMapCenterMode(config, object :
+            CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                val msg = str(R.string.map_center_mode_call_success, mode.name)
+                updateResult(MapCaseType.CENTER_MODE, msg)
+                showToast(msg)
+            }
+
+            override fun onFailure(error: IDJIError) {
+                val msg = str(R.string.map_center_mode_call_failed, mode.name, error.description())
+                updateResult(MapCaseType.CENTER_MODE, msg)
+                showToast(msg)
+            }
+        }.onMain())
     }
 
     // ── 用例：地图控件（MapWidget，单个增删查） ────────────────────────────────
@@ -258,7 +356,7 @@ class MapDemoViewModel : ViewModel() {
                 points = MapGeo.closed(tri).toMutableList()
                 width = 8f
                 color = MapGeo.STROKE_BLUE
-                isClickable = false
+                isClickable = true
             }
         }
         addWidget(w, MapCaseType.WIDGET)
@@ -299,7 +397,103 @@ class MapDemoViewModel : ViewModel() {
         addWidget(w, MapCaseType.WIDGET)
     }
 
+    /**
+     * 文字标注：drawerType 仍为 MARKER，但不设图标、只设 textConfig。
+     * 服务端规则：normalIConFileName/clickedIConFileName 均为空且 textConfig.text 非空时，
+     * 该标注在地图上渲染为文字标签。以飞机为中心在东/南/西/北四方位演示不同样式
+     * （颜色 / 字号 / 背景色 / 是否加粗：正东默认非加粗，其余加粗）。
+     */
+    private fun addMarkerText() {
+        val a = aircraft() ?: return notReady(MapCaseType.WIDGET)
+        if (hasMarkerText()) return alreadyAdded(MapDrawerType.MARKER)
+        val dirs = MapGeo.FOUR_DIRECTIONS // [0]=北 [1]=东 [2]=南 [3]=西
+        val r = MapGeo.WIDGET_RADIUS_M
+        // 半透明灰色背景（ARGB：50% 透明的灰）
+        val translucentGray = 0x80808080.toInt()
+        // 文字颜色（ARGB：0x9900EE8B）
+        val textBlue = 0x9900EE8B.toInt()
+        // 【1】正东：默认样式（黑 / 12sp / 透明背景 / 非加粗）
+        val locEast = MapGeo.offset(a.latitude, a.longitude, a.altitude, r, dirs[1])
+        addWidget(markerText(locEast, str(R.string.map_marker_text_east)), MapCaseType.WIDGET)
+        // 【2】正南：蓝字 + 粗体
+        val locSouth = MapGeo.offset(a.latitude, a.longitude, a.altitude, r, dirs[2])
+        addWidget(
+            markerText(
+                locSouth, str(R.string.map_marker_text_south),
+                textColor = textBlue, bold = true
+            ),
+            MapCaseType.WIDGET
+        )
+        // 【3】正西：蓝字 + 14F + 粗体
+        val locWest = MapGeo.offset(a.latitude, a.longitude, a.altitude, r, dirs[3])
+        addWidget(
+            markerText(
+                locWest, str(R.string.map_marker_text_west),
+                textColor = textBlue, textSize = 14f, bold = true
+            ),
+            MapCaseType.WIDGET
+        )
+        // 【4】正北：蓝字 + 半透明灰色背景 + 16F + 粗体
+        val locNorth = MapGeo.offset(a.latitude, a.longitude, a.altitude, r, dirs[0])
+        addWidget(
+            markerText(
+                locNorth, str(R.string.map_marker_text_north),
+                textColor = textBlue, textSize = 16f, backgroundColor = translucentGray,
+                bold = true
+            ),
+            MapCaseType.WIDGET
+        )
+    }
+
+    /** 构造文字标注 MapWidget：不设 icon，仅设 textConfig。name 统一前缀以便与图标 Marker 区分。 */
+    private fun markerText(
+        loc: OpenLocation,
+        text: String,
+        textColor: Int = Color.BLACK,
+        textSize: Float = 12f,
+        backgroundColor: Int = Color.TRANSPARENT,
+        bold: Boolean = false
+    ): MapWidget =
+        MapWidget().apply {
+            drawerType = MapDrawerType.MARKER
+            name = TEXT_MARKER_NAME
+            markerOptions = MapMarkerOptions().apply {
+                point = loc
+                isClickable = true
+                isVisible = true
+                // 不设 normalIConFileName / clickedIConFileName，触发文字标签渲染
+                textConfig = MapMarkerTextConfig().apply {
+                    this.text = text
+                    this.textColor = textColor
+                    this.textSize = textSize
+                    this.backgroundColor = backgroundColor
+                    isBold = bold
+                }
+            }
+        }
+
+    /** 删除 WIDGET 缓存中所有文字标注（按 name 区分，保留图标 Marker） */
+    private fun removeMarkerTextWidgets() {
+        val targets = widgetCache.filter { it.name == TEXT_MARKER_NAME }
+        if (targets.isEmpty()) {
+            report(MapCaseType.WIDGET, str(R.string.map_widget_none_to_remove, TEXT_MARKER_NAME))
+            return
+        }
+        targets.forEach { w ->
+            MapWidgetManager.getInstance().removeMapWidget(w, object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    widgetCache.remove(w)
+                    report(MapCaseType.WIDGET, str(R.string.map_widget_remove_success, TEXT_MARKER_NAME))
+                }
+                override fun onFailure(error: IDJIError) {
+                    report(MapCaseType.WIDGET, str(R.string.map_op_failed, "removeMapWidget", error.description()))
+                }
+            }.onMain())
+        }
+    }
+
     private fun addWidget(w: MapWidget, tab: MapCaseType) {
+        configurePanel(w, tab)
         MapWidgetManager.getInstance().addMapWidget(w, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
                 widgetCache.add(w)
@@ -308,7 +502,7 @@ class MapDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 report(tab, str(R.string.map_op_failed, "addMapWidget", error.description()))
             }
-        })
+        }.onMain())
     }
 
     private fun removeWidgetOfType(type: MapDrawerType) {
@@ -326,7 +520,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.WIDGET, str(R.string.map_op_failed, "removeMapWidget", error.description()))
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -335,13 +529,13 @@ class MapDemoViewModel : ViewModel() {
             CommonCallbacks.CompletionCallbackWithParam<List<MapWidget>> {
             override fun onSuccess(list: List<MapWidget>?) {
                 val widgets = list ?: emptyList()
-                val detail = widgets.joinToString("\n") { "  ${it.drawerType.name} ${it.name}" }
+                val detail = widgets.joinToString("\n") { "  ${it.drawerType.name} ${it.name} clickable=${isWidgetClickable(it)}" }
                 report(MapCaseType.WIDGET, str(R.string.map_widget_query_result, widgets.size) + "\n" + detail)
             }
             override fun onFailure(error: IDJIError) {
                 report(MapCaseType.WIDGET, str(R.string.map_op_failed, "queryMapWidgets", error.description()))
             }
-        })
+        }.onMain())
     }
 
     // ── 用例：批量控件（MapWidget 批量） ───────────────────────────────────────
@@ -364,7 +558,7 @@ class MapDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 report(MapCaseType.BATCH, str(R.string.map_op_failed, "addMapWidgets", error.description()))
             }
-        })
+        }.onMain())
     }
 
     private fun batchUpdate() {
@@ -400,7 +594,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.BATCH, str(R.string.map_op_failed, "updateMapWidgets", error.description()))
                 }
-            })
+            }.onMain())
         }
 
         if (markers.isEmpty()) {
@@ -417,7 +611,7 @@ class MapDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 report(MapCaseType.BATCH, str(R.string.map_op_failed, "removeMapWidgetsByIds", error.description()))
             }
-        })
+        }.onMain())
     }
 
     private fun batchRemove() {
@@ -436,13 +630,13 @@ class MapDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 report(MapCaseType.BATCH, str(R.string.map_op_failed, "removeMapWidgetsByIds", error.description()))
             }
-        })
+        }.onMain())
     }
 
     // ── 用例：图层管理（MapWidgetLayer） ───────────────────────────────────────
 
     /** 图层目标下拉框：0=三角形层 1=内切圆层 2=Marker层 3=全部 */
-    @Volatile private var layerTargetIndex: Int = 0
+    private var layerTargetIndex: Int = 0
 
     private var triangleLayer: MapWidgetLayer? = null
     private var circleLayer: MapWidgetLayer? = null
@@ -472,7 +666,7 @@ class MapDemoViewModel : ViewModel() {
                         override fun onFailure(error: IDJIError) {
                             report(MapCaseType.LAYER, str(R.string.map_op_failed, "addMapWidgets", error.description()))
                         }
-                    })
+                    }.onMain())
                 }
             }
         }
@@ -484,7 +678,7 @@ class MapDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 report(MapCaseType.LAYER, str(R.string.map_op_failed, "addLayer", error.description()))
             }
-        })
+        }.onMain())
     }
 
     /** 返回当前下拉框选中的图层 id 列表（全部时返回三层） */
@@ -513,7 +707,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.LAYER, str(R.string.map_op_failed, "setLayerVisible", error.description()))
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -529,7 +723,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.LAYER, str(R.string.map_op_failed, "queryMapWidgetsByLayer", error.description()))
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -542,7 +736,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.LAYER, str(R.string.map_op_failed, "clearLayer", error.description()))
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -562,7 +756,7 @@ class MapDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     report(MapCaseType.LAYER, str(R.string.map_op_failed, "removeLayer", error.description()))
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -610,18 +804,16 @@ class MapDemoViewModel : ViewModel() {
 
     // ── 用例：地图元素（MapElement，含 AR） ────────────────────────────────────
 
-    private var lastElementResult = ""
-    private val elementControllerDelegate = lazy {
-        MapElementController(requireNotNull(PluginApplication.instance)) { message ->
-            report(MapCaseType.ELEMENT, message)
+    /** ELEMENT 用例缓存：已插入的元素（含服务端回传的 id） */
+    private val elementCache = mutableListOf<MapElement>()
+    private var arHidden = false
+
+    private fun insertElements() {
+        val a = aircraft() ?: return notReady(MapCaseType.ELEMENT)
+        if (elementCache.isNotEmpty()) {
+            report(MapCaseType.ELEMENT, str(R.string.map_element_already_added))
+            return
         }
-    }
-    private val elementController by elementControllerDelegate
-
-    private fun insertElements() = elementController.insert { buildElements() }
-
-    private fun buildElements(): List<MapElement>? {
-        val a = aircraft() ?: return null
         val alt = a.altitude + MapGeo.ELEMENT_ALT_OFFSET_M
         val tri = MapGeo.equilateralTriangle(a.latitude, a.longitude, alt, MapGeo.WIDGET_RADIUS_M)
 
@@ -642,13 +834,85 @@ class MapDemoViewModel : ViewModel() {
             points = mutableListOf(OpenLocation(a.latitude, a.longitude, alt))
             name = "element_pin"
         }
-        return listOf(polyline, polygon, pin)
+        listOf(polyline, polygon, pin).forEach { el -> insertElement(el) }
     }
 
-    private fun queryElements() = elementController.query()
-    private fun updateElements() = elementController.update()
-    private fun deleteElements() = elementController.delete()
-    private fun toggleArAnnotations() = elementController.toggleAr()
+    private fun insertElement(el: MapElement) {
+        MapWidgetManager.getInstance().insertMapElement(el, object :
+            CommonCallbacks.CompletionCallbackWithParam<UUID> {
+            override fun onSuccess(id: UUID) {
+                el.id = id
+                elementCache.add(el)
+                report(MapCaseType.ELEMENT, str(R.string.map_element_insert_success, el.name))
+            }
+            override fun onFailure(error: IDJIError) {
+                report(MapCaseType.ELEMENT, str(R.string.map_op_failed, "insertMapElement", error.description()))
+            }
+        }.onMain())
+    }
+
+    private fun queryElements() {
+        MapWidgetManager.getInstance().queryMapElement(object :
+            CommonCallbacks.CompletionCallbackWithParam<List<MapElement>> {
+            override fun onSuccess(list: List<MapElement>?) {
+                val els = list ?: emptyList()
+                val detail = els.joinToString("\n") { "  ${it.drawerType.name} ${it.name}" }
+                report(MapCaseType.ELEMENT, str(R.string.map_element_query_result, els.size) + "\n" + detail)
+            }
+            override fun onFailure(error: IDJIError) {
+                report(MapCaseType.ELEMENT, str(R.string.map_op_failed, "queryMapElement", error.description()))
+            }
+        }.onMain())
+    }
+
+    private fun updateElements() {
+        if (elementCache.isEmpty()) {
+            report(MapCaseType.ELEMENT, str(R.string.map_element_add_first))
+            return
+        }
+        elementCache.forEach { el ->
+            el.color = MapElementColor.GREEN
+            MapWidgetManager.getInstance().updateMapElement(el, object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() { report(MapCaseType.ELEMENT, str(R.string.map_element_update_success, el.name)) }
+                override fun onFailure(error: IDJIError) {
+                    report(MapCaseType.ELEMENT, str(R.string.map_op_failed, "updateMapElement", error.description()))
+                }
+            }.onMain())
+        }
+    }
+
+    private fun deleteElements() {
+        if (elementCache.isEmpty()) {
+            report(MapCaseType.ELEMENT, str(R.string.map_element_add_first))
+            return
+        }
+        val snapshot = elementCache.toList()
+        snapshot.forEach { el ->
+            MapWidgetManager.getInstance().deleteMapElement(el, object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    elementCache.remove(el)
+                    report(MapCaseType.ELEMENT, str(R.string.map_element_delete_success, el.name))
+                }
+                override fun onFailure(error: IDJIError) {
+                    report(MapCaseType.ELEMENT, str(R.string.map_op_failed, "deleteMapElement", error.description()))
+                }
+            }.onMain())
+        }
+    }
+
+    private fun toggleArAnnotations() {
+        val target = !arHidden
+        MapWidgetManager.getInstance().hideARAnnotations(target, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                arHidden = target
+                report(MapCaseType.ELEMENT, str(
+                    if (target) R.string.map_element_ar_hidden else R.string.map_element_ar_shown))
+            }
+            override fun onFailure(error: IDJIError) {
+                report(MapCaseType.ELEMENT, str(R.string.map_op_failed, "hideARAnnotations", error.description()))
+            }
+        }.onMain())
+    }
 
     // ── 图元构造 / 通用工具 ────────────────────────────────────────────────────
 
@@ -685,7 +949,7 @@ class MapDemoViewModel : ViewModel() {
                 this.title = title
                 content = str(R.string.map_marker_click_content)
                 btnContent = str(R.string.map_marker_click_btn)
-                setOnClickListener { report(tab, str(R.string.map_marker_clicked_toast, title)) }
+                setOnClickListener { runOnMain { report(tab, str(R.string.map_marker_clicked_toast, title)) } }
             }
         }
 
@@ -721,7 +985,37 @@ class MapDemoViewModel : ViewModel() {
                 radius = MapGeo.CIRCLE_RADIUS_M; strokeWidth = 8f; strokeColor = stroke; fillColor = fill
             }
         })
+        list.forEach { configurePanel(it, MapCaseType.BATCH) }
         return list
+    }
+
+    private fun configurePanel(widget: MapWidget, tab: MapCaseType) {
+        setWidgetClickable(widget, true)
+        if (widget.associatedItem.itemType == MapWidgetItemType.DIALOG) return
+        widget.associatedItem = MapWidgetItem().apply {
+            itemType = MapWidgetItemType.DIALOG
+            title = widget.name
+            btnContent = str(R.string.map_marker_click_btn)
+            setOnClickListener { runOnMain { report(tab, str(R.string.map_marker_clicked_toast, widget.name)) } }
+        }
+    }
+
+    private fun isWidgetClickable(widget: MapWidget): Boolean = when (widget.drawerType) {
+        MapDrawerType.MARKER -> widget.markerOptions.isClickable
+        MapDrawerType.POLYLINE -> widget.polylineOptions.isClickable
+        MapDrawerType.POLYGON -> widget.polygonOptions.isClickable
+        MapDrawerType.CIRCLE -> widget.circleOptions.isClickable
+        else -> false
+    }
+
+    private fun setWidgetClickable(widget: MapWidget, isClickable: Boolean) {
+        when (widget.drawerType) {
+            MapDrawerType.MARKER -> widget.markerOptions.isClickable = isClickable
+            MapDrawerType.POLYLINE -> widget.polylineOptions.isClickable = isClickable
+            MapDrawerType.POLYGON -> widget.polygonOptions.isClickable = isClickable
+            MapDrawerType.CIRCLE -> widget.circleOptions.isClickable = isClickable
+            else -> Unit
+        }
     }
 
     private fun notReady(tab: MapCaseType) {
@@ -731,6 +1025,10 @@ class MapDemoViewModel : ViewModel() {
     /** WIDGET 缓存中是否已存在该类型图元（防重复添加） */
     private fun hasWidgetType(type: MapDrawerType): Boolean =
         widgetCache.any { it.drawerType == type }
+
+    /** WIDGET 缓存中是否已存在文字标注（按 name 区分，与图标 Marker 独立判重） */
+    private fun hasMarkerText(): Boolean =
+        widgetCache.any { it.name == TEXT_MARKER_NAME }
 
     private fun alreadyAdded(type: MapDrawerType) {
         report(MapCaseType.WIDGET, str(R.string.map_widget_already_added, type.name))
@@ -745,7 +1043,6 @@ class MapDemoViewModel : ViewModel() {
 
     /** 操作结果回显：结果卡片（保留状态头 + 追加结果行）+ Toast */
     private fun report(tab: MapCaseType, msg: String) {
-        if (tab == MapCaseType.ELEMENT) lastElementResult = msg
         val header = buildStateHeader(lastMapState)
         updateResult(tab, "$header\n$msg")
         showToast(msg)
@@ -755,20 +1052,22 @@ class MapDemoViewModel : ViewModel() {
 
     /** 刷新所有用例结果卡片顶部的"当前地图状态"信息 */
     private fun refreshAllStateHeaders() {
-        mainHandler.post {
-            val header = buildStateHeader(lastMapState)
-            MapCaseType.values().forEach { type ->
-                val body = if (type == MapCaseType.ELEMENT) lastElementResult else ""
-                updateResult(type, if (body.isEmpty()) header else "$header\n$body")
-            }
+        val header = buildStateHeader(lastMapState)
+        MapCaseType.values().forEach { type ->
+            updateResult(type, header)
         }
     }
 
     private fun buildStateHeader(state: MapState): String {
+        val modeName = RemoteMapCenterMode.find(state.mapCenterMode).name
+        val center = state.center
         return str(
             R.string.map_state_header,
             state.isMapReady.toString(),
-            state.zoom
+            state.zoom,
+            center.latitude,
+            center.longitude,
+            modeName
         )
     }
 
@@ -780,16 +1079,36 @@ class MapDemoViewModel : ViewModel() {
 
     // ── 工具方法 ─────────────────────────────────────────────────────────────
 
+    /** 悬浮窗操作与 SDK 回调可能来自 Binder 线程，统一在主线程访问 Demo 状态。 */
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == mainHandler.looper) {
+            if (!cleared) action()
+        } else {
+            mainHandler.post { if (!cleared) action() }
+        }
+    }
+
+    private fun mainAction(action: () -> Unit): () -> Unit = { runOnMain(action) }
+
+    private fun CommonCallbacks.CompletionCallback.onMain(): CommonCallbacks.CompletionCallback =
+        object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() = runOnMain { this@onMain.onSuccess() }
+            override fun onFailure(error: IDJIError) = runOnMain { this@onMain.onFailure(error) }
+        }
+
+    private fun <T> CommonCallbacks.CompletionCallbackWithParam<T>.onMain(): CommonCallbacks.CompletionCallbackWithParam<T> =
+        object : CommonCallbacks.CompletionCallbackWithParam<T> {
+            override fun onSuccess(value: T?) = runOnMain { this@onMain.onSuccess(value) }
+            override fun onFailure(error: IDJIError) = runOnMain { this@onMain.onFailure(error) }
+        }
+
     private fun str(@StringRes resId: Int, vararg args: Any): String {
         return PluginApplication.instance?.getString(resId, *args) ?: ""
     }
 
     private fun showToast(msg: String) {
-        mainHandler.post {
-            val ctx = PluginApplication.instance
-            if (ctx != null) {
-                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-            }
+        runOnMain {
+            Toast.makeText(PluginApplication.instance, msg, Toast.LENGTH_SHORT).show()
         }
     }
 }

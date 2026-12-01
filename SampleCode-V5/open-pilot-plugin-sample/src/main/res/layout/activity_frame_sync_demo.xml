@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="@color/top_bar_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp">
+        <ImageView
+            android:id="@+id/iv_back"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/frame_sync_back"
+            android:padding="6dp"
+            android:src="@drawable/icon_back" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/module_frame_sync"
+            android:textColor="@color/top_bar_title"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/tv_connection"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/module_camera_stream_disconnected"
+            android:textColor="@color/card_desc_text"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/top_bar_divider" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+        <ScrollView
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_margin="8dp"
+            android:layout_weight="0.4"
+            android:fillViewport="true">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_rv_menu_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/frame_sync_stream_section"
+                        android:textColor="@color/card_title_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        style="@style/CameraStreamCellGroupTitle"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/frame_sync_camera" />
+                    <Spinner
+                        android:id="@+id/spinner_camera"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_spinner_antd_default"
+                        android:saveEnabled="false" />
+                    <TextView
+                        style="@style/CameraStreamCellGroupTitle"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/frame_sync_direction" />
+                    <Spinner
+                        android:id="@+id/spinner_direction"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_spinner_antd_default" />
+                    <Button
+                        android:id="@+id/btn_set_direction"
+                        style="@style/KeyActionButtonOutline"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="8dp"
+                        android:layout_weight="0"
+                        android:text="@string/frame_sync_set_direction" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+                        <Button
+                            android:id="@+id/btn_start_listening"
+                            style="@style/KeyActionButton"
+                            android:text="@string/frame_sync_start_listening" />
+                        <Button
+                            android:id="@+id/btn_stop_listening"
+                            style="@style/KeyActionButtonOutline"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/frame_sync_stop_listening" />
+                    </LinearLayout>
+                    <Button
+                        android:id="@+id/btn_request_key_frame"
+                        style="@style/KeyActionButtonOutline"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="8dp"
+                        android:layout_weight="0"
+                        android:text="@string/frame_sync_request_key_frame" />
+                    <TextView
+                        android:id="@+id/tv_listening"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/frame_sync_listener_stopped"
+                        android:textColor="@color/uxsdk_blue_2"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_rv_menu_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/frame_sync_frame_section"
+                        android:textColor="@color/card_title_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/tv_frame_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/frame_sync_waiting_frame"
+                        android:textColor="@color/card_desc_text"
+                        android:textIsSelectable="false"
+                        android:textSize="11sp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+                        <Button
+                            android:id="@+id/btn_start_saving"
+                            style="@style/KeyActionButton"
+                            android:text="@string/frame_sync_start_saving" />
+                        <Button
+                            android:id="@+id/btn_stop_saving"
+                            style="@style/KeyActionButtonOutline"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/frame_sync_stop_saving" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/tv_save_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/card_desc_text"
+                        android:textIsSelectable="true"
+                        android:textSize="11sp" />
+                    <TextView
+                        android:id="@+id/tv_save_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@android:color/holo_red_dark"
+                        android:textSize="11sp" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/frame_sync_hint"
+                        android:textColor="@color/card_desc_text"
+                        android:textSize="10sp" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_rv_menu_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/frame_capture_section"
+                        android:textColor="@color/card_title_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                    <Button
+                        android:id="@+id/btn_capture_frame"
+                        style="@style/KeyActionButton"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="10dp"
+                        android:layout_weight="0"
+                        android:text="@string/frame_capture_button" />
+                    <TextView
+                        android:id="@+id/tv_capture_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/frame_capture_idle"
+                        android:textColor="@color/uxsdk_blue_2"
+                        android:textSize="11sp" />
+                    <TextView
+                        android:id="@+id/tv_capture_report"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:textColor="@color/card_desc_text"
+                        android:textIsSelectable="true"
+                        android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/btn_export_capture"
+                        style="@style/KeyActionButtonOutline"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="10dp"
+                        android:layout_weight="0"
+                        android:text="@string/frame_capture_export_button" />
+                    <TextView
+                        android:id="@+id/tv_capture_export"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/card_desc_text"
+                        android:textIsSelectable="true"
+                        android:textSize="10sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_margin="8dp"
+            android:layout_weight="0.6"
+            android:background="@color/black">
+            <SurfaceView
+                android:id="@+id/sv_camera"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+            <TextView
+                android:id="@+id/tv_preview_hint"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="@string/frame_sync_unavailable"
+                android:textColor="@color/white"
+                android:textSize="13sp" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -101,6 +101,7 @@ public final class CameraUtil {
         CAMERA_TYPE_STRING_MAP.put(CameraType.M3M, "M3M");
         CAMERA_TYPE_STRING_MAP.put(CameraType.ZENMUSE_L1, "L1");
         CAMERA_TYPE_STRING_MAP.put(CameraType.ZENMUSE_P1, "P1");
+        CAMERA_TYPE_STRING_MAP.put(CameraType.NOT_SUPPORTED_146, "NOT_SUPPORTED_146");
     }
 
     private CameraUtil() {

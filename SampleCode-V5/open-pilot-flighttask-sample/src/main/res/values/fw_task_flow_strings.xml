@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating window task chain and wayline control copy; Chinese copy in values-zh-rCN. -->
+<resources>
+  <string name="fw_hint_launch">Upload and take off</string>
+  <string name="fw_label_stage">Stage</string>
+  <string name="fw_label_task">Task</string>
+  <string name="fw_label_status">Status</string>
+  <string name="fw_chain_job_accept">Task received</string>
+  <string name="fw_chain_flight_prepare">Flight preparation</string>
+  <string name="fw_chain_wayline_execution">Route execution</string>
+  <string name="fw_chain_data_sync">Data sync</string>
+  <string name="fw_chain_complete">Complete</string>
+  <string name="fw_chain_expand">Show full flow</string>
+  <string name="fw_chain_collapse">Collapse</string>
+  <string name="fw_chain_wayline_running">Executing</string>
+  <string name="fw_chain_wayline_paused">Paused</string>
+  <string name="fw_chain_wayline_failed">Failed</string>
+  <string name="fw_chain_wayline_cancelled">Cancelled</string>
+  <string name="fw_btn_pause_wayline">Pause</string>
+  <string name="fw_btn_resume_wayline">Resume</string>
+  <string name="fw_btn_cancel_execution">Cancel</string>
+  <string name="fw_cancel_confirm_title">Cancel task</string>
+  <string name="fw_cancel_confirm_message">The route stops and the task is cancelled. This cannot be undone.</string>
+  <string name="fw_cancel_confirm_negative">Back</string>
+  <string name="fw_cancel_confirm_positive">Stop and cancel</string>
+  <string name="fw_cancel_dialog_unavailable_toast">Cannot show the confirm dialog. Task not cancelled.</string>
+  <string name="fw_wayline_pause_failed_toast">Route pause failed: %1$s</string>
+  <string name="fw_wayline_resume_failed_toast">Route resume failed: %1$s</string>
+  <string name="fw_wayline_stop_failed_toast">Route stop failed: %1$s</string>
+  <string name="fw_task_cancel_failed_toast">Task cancel failed: %1$s</string>
+  <string name="fw_wayline_not_breakable_toast">Route is still starting. Cannot interrupt yet; try again soon.</string>
+</resources>

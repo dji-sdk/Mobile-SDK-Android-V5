@@ -242,6 +242,7 @@ class DrawingContext(val helper: RemoteViewHelper) {
             PHOTO_SEA_VIEW,
             // AR 模块图标
             "ar_cable_highlight_dot.svg",
+            "ar_point_orthographic.svg",
             "ar_point_star_max_icon.svg",
             "ar_point_star_min_icon.svg",
             // 地图控件模块 marker 图标

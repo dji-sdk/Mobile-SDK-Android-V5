@@ -8,6 +8,27 @@
     <!-- TopBar：标题居中 + 右侧徽章 -->
     <FrameLayout style="@style/DemoTopBar">
 
+        <!-- 返回 Pilot 按钮 -->
+        <LinearLayout
+            android:id="@+id/btn_back_to_pilot"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/bg_key_action_btn"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_back_to_pilot"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/tv_title"
             style="@style/DemoTopBarTitle"

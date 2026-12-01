@@ -1,8 +1,8 @@
 package com.dji.open.pilot.plugin.sampleitem.armanager
 
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.widget.Toast
 import androidx.annotation.ColorInt
 import androidx.annotation.StringRes
@@ -23,6 +23,12 @@ import com.dji.open.pilot.plugin.sampleitem.armanager.drawing.ARProjectionDrawer
 import com.dji.open.pilot.plugin.sampleitem.armanager.drawing.ARRadarDrawer
 import dji.open.pilot.base.manager.OpenLocation
 import dji.open.pilot.base.manager.ar.ARCircleInfo
+import dji.open.pilot.base.manager.ar.ARInteractionConfig
+import dji.open.pilot.base.manager.ar.ARElementEventType
+import dji.open.pilot.client.interfaces.IARElementEventListener
+import dji.open.pilot.client.manager.RemoteLinkManager
+import dji.open.pilot.client.manager.IServerStateListener
+import dji.open.pilot.client.manager.ServerState
 import dji.open.pilot.base.manager.ar.ARDistAlpha
 import dji.open.pilot.base.manager.ar.ARDistLineWidth
 import dji.open.pilot.base.manager.ar.ARFaceStroke
@@ -42,12 +48,16 @@ import dji.open.pilot.base.ui.RemoteView
 import dji.open.pilot.base.ui.model.RemoteViewProperty
 import dji.open.pilot.base.ui.model.VisibilityType
 import dji.open.pilot.client.manager.ui.ARManager
+import dji.sdk.keyvalue.value.common.ComponentIndexType
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
 import dji.v5.ux.remoteview.RemoteLinearLayout
 import dji.v5.ux.remoteview.RemoteViewHelper
 import dji.v5.ux.util.RemoteViewColors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * AR Demo 调度层 ViewModel。
@@ -65,8 +75,6 @@ class ARDemoViewModel : ViewModel() {
         private const val OWNER_TAG = "ar_manager"
     }
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-
     val selectedType = MutableLiveData<ARElementType?>(null)
 
     /** 缓存的 ARPointConfig ID：40m 正交 */
@@ -76,6 +84,12 @@ class ARDemoViewModel : ViewModel() {
     /** 缓存上传的 6 个点的 ARPointInfo（含 id），用于更新/删除 */
     private val uploadedPoints40 = mutableListOf<ARPointInfo>()
     private val uploadedPoints80 = mutableListOf<ARPointInfo>()
+    // 仅在主线程维护选择状态；异步回调回到 interactionHandler 后推进。
+    private var selectedOrthographicPointId: String? = null
+    private var requestedOrthographicPointId: String? = null
+    private var pointToRestoreId: String? = null
+    private var isPointSelectionUpdating = false
+    private var pointSelectionGeneration = 0
 
     /** 各 Tab 对应的结果 TextView viewId */
     private val resultTextIds = mutableMapOf<ARElementType, String>()
@@ -83,8 +97,16 @@ class ARDemoViewModel : ViewModel() {
     /** 各 Tab 对应的容器 viewId（用于切换 VISIBILITY） */
     private val containerIds = mutableMapOf<ARElementType, String>()
 
-    // 容器可见性的唯一事实来源，仅在主线程读写；selectedType 只通知 Activity。
-    // postValue 异步更新，Activity 菜单也会修改 selectedType，不能据此切换容器。
+    /**
+     * 当前处于 VISIBLE 状态的 Tab，是悬浮窗容器可见性的唯一事实来源。
+     *
+     * 不复用 selectedType：MutableLiveData.postValue 为异步投递，
+     * 相邻两次切换会读到尚未刷新的旧值，导致多个容器同时可见。
+     * selectedType 仅承担 Activity 侧 UI 通知。
+     *
+     * 线程约束：仅在主线程读写（initAllLayouts 由按钮点击触发，
+     * 切换由 NavBarHelper 的 mainHandler 投递），故无需 @Volatile。
+     */
     private var currentVisibleType: ARElementType? = null
 
     /** NavBar 标题组件（持引用，供 setTextByResId 切换，走 resIdMap 支持语言刷新） */
@@ -92,8 +114,67 @@ class ARDemoViewModel : ViewModel() {
 
     private val initialized = AtomicBoolean(false)
     private var drawingContext: DrawingContext? = null
+    private val interactionHandler = Handler(Looper.getMainLooper())
+    private val interactionElementTypes = mutableMapOf<String, ARElementType>()
+    private var interactionGeneration = 0
+    private var isInteractionCleared = false
+    private val busyTypes = mutableSetOf<ARElementType>()
+    private val callbackDispatcher = ARCallbackDispatcher(::runOnMain) {
+        if (isInteractionCleared) null else interactionGeneration
+    }
+    private val clickConfig = ARInteractionConfig.Builder.builder()
+        .withEnabledInteractions(ARElementEventType.CLICK).build()
+    private val elementEventListener = IARElementEventListener { event ->
+        runOnMain {
+            if (isInteractionCleared) return@runOnMain
+            val type = interactionElementTypes[event.elementId] ?: return@runOnMain
+            val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+            val message = str(R.string.ar_interaction_event, timestamp, event.elementId)
+            updateResult(type, message)
+            Log.i(TAG, message)
+            showToast(message)
+            if (type == ARElementType.POINT) {
+                selectOrthographicPoint(event.elementId)
+            }
+        }
+    }
+    private val interactionConnectionListener = object : IServerStateListener {
+        override fun onStateChanged(state: ServerState) {
+            if (state != ServerState.DISCONNECT) return
+            runOnMain {
+                interactionGeneration++
+                interactionElementTypes.clear()
+                configId40 = null
+                resetPointSelection()
+                busyTypes.clear()
+                configId80 = null
+                sharedShapeConfigId = null
+                isSharedShapeConfigUploading = false
+                uploadedPoints40.clear()
+                uploadedPoints80.clear()
+                linePoints.clear()
+                polygonPoints.clear()
+                uploadedLine = null
+                uploadedPolygon = null
+                uploadedCircle = null
+                pointsToggled = false
+                initialized.set(false)
+                drawingContext = null
+                containerIds.clear()
+                resultTextIds.clear()
+                navBarTitle = null
+            }
+        }
+        override fun onVersionCompatibleError(error: IDJIError) {
+            Log.w(TAG, "AR Demo version compatibility: ${error.description()}")
+        }
+    }
 
-    // ── 初始化：上传两组 ARPointConfig ─────────────────────────────────────────
+    init {
+        RemoteLinkManager.getInstance().addServerStateListener(interactionConnectionListener)
+    }
+
+    // ── 初始化：正交双态 SVG 配置与透视配置 ──────────────────────────────────
 
     fun uploadDefaultConfig() {
         // 40m 正交配置
@@ -104,7 +185,7 @@ class ARDemoViewModel : ViewModel() {
             .withIconOrthographicConfig(
                 ARIconOrthographicConfig.Builder.builder()
                     .withSize(40f)
-                    .withIconFileName("ar_cable_highlight_dot.svg")
+                    .withIconFileName("ar_point_orthographic.svg")
                     .build()
             )
             .withTextConfig(
@@ -125,7 +206,7 @@ class ARDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 Log.e(TAG, "Upload Config40 failed: ${error.description()}")
             }
-        })
+        }.onMain())
 
         // 80m 透视配置
         val config80 = ARPointConfig.Builder.builder()
@@ -161,7 +242,7 @@ class ARDemoViewModel : ViewModel() {
             override fun onFailure(error: IDJIError) {
                 Log.e(TAG, "Upload Config80 failed: ${error.description()}")
             }
-        })
+        }.onMain())
     }
 
     // ── 悬浮窗绘制 ──────────────────────────────────────────────────────────
@@ -169,11 +250,6 @@ class ARDemoViewModel : ViewModel() {
     fun initAllLayouts() {
         if (!initialized.compareAndSet(false, true)) return
 
-        drawingContext = null
-        currentVisibleType = null
-        navBarTitle = null
-        containerIds.clear()
-        resultTextIds.clear()
         val helper = RemoteViewHelper.floatingBoxHelper
         helper.clearLayout()
         helper.setPageLayoutParamWrapContent()
@@ -190,8 +266,8 @@ class ARDemoViewModel : ViewModel() {
         // NavBar
         val initialType = ARElementType.POINT
         navBarTitle = NavBarHelper.draw(ctx, root, initialType.displayNameRes,
-            onPrev = { if (isCurrentLayout(ctx)) switchToPrev() },
-            onNext = { if (isCurrentLayout(ctx)) switchToNext() }
+            onPrev = { switchToPrev() },
+            onNext = { switchToNext() }
         )
 
         // 为每个 Tab 绘制容器
@@ -206,20 +282,24 @@ class ARDemoViewModel : ViewModel() {
 
             val resultId = when (type) {
                 ARElementType.POINT -> ARPointDrawer.draw(ctx, container,
-                    onQuery = { queryPoint() }, onUpload = { uploadPoint() },
-                    onUpdate = { updatePoint() }, onDelete = { deletePoint() })
+                    onQuery = { runAction(type) { queryPoint() } }, onUpload = { runAction(type) { uploadPoint() } },
+                    onUpdate = { runAction(type) { updatePoint() } }, onDelete = { runAction(type) { deletePoint() } })
                 ARElementType.LINE -> ARLineDrawer.draw(ctx, container,
-                    onQuery = { queryLine() }, onUpload = { uploadLine() },
-                    onUpdate = { updateLine() }, onDelete = { deleteLine() })
+                    onQuery = { runAction(type) { queryLine() } }, onUpload = { runAction(type) { uploadLine() } },
+                    onUpdate = { runAction(type) { updateLine() } }, onDelete = { runAction(type) { deleteLine() } })
                 ARElementType.POLYGON -> ARPolygonDrawer.draw(ctx, container,
-                    onQuery = { queryPolygon() }, onUpload = { uploadPolygon() },
-                    onUpdate = { updatePolygon() }, onDelete = { deletePolygon() })
+                    onQuery = { runAction(type) { queryPolygon() } }, onUpload = { runAction(type) { uploadPolygon() } },
+                    onUpdate = { runAction(type) { updatePolygon() } }, onDelete = { runAction(type) { deletePolygon() } })
                 ARElementType.CIRCLE -> ARCircleDrawer.draw(ctx, container,
-                    onQuery = { queryCircle() }, onUpload = { uploadCircle() },
-                    onUpdate = { updateCircle() }, onDelete = { deleteCircle() })
+                    onQuery = { runAction(type) { queryCircle() } }, onUpload = { runAction(type) { uploadCircle() } },
+                    onUpdate = { runAction(type) { updateCircle() } }, onDelete = { runAction(type) { deleteCircle() } })
                 ARElementType.RADAR -> ARRadarDrawer.draw(ctx, container,
-                    onEnable = { enableRadar() }, onDisable = { disableRadar() })
-                ARElementType.PROJECTION -> ARProjectionDrawer.draw(ctx, container)
+                    onEnable = { runAction(type) { enableRadar() } }, onDisable = { runAction(type) { disableRadar() } })
+                ARElementType.PROJECTION -> ARProjectionDrawer.draw(ctx, container,
+                    onShowFpv = { runAction(type) { setProjection(ComponentIndexType.FPV, true) } },
+                    onHideFpv = { runAction(type) { setProjection(ComponentIndexType.FPV, false) } },
+                    onShowLeftOrMain = { runAction(type) { setProjection(ComponentIndexType.LEFT_OR_MAIN, true) } },
+                    onHideLeftOrMain = { runAction(type) { setProjection(ComponentIndexType.LEFT_OR_MAIN, false) } })
             }
             resultTextIds[type] = resultId
         }
@@ -233,6 +313,7 @@ class ARDemoViewModel : ViewModel() {
     }
 
     fun drawAndNavigate() {
+        if (configId40 == null || configId80 == null) uploadDefaultConfig()
         if (!FloatingWindowOwner.isOwnedBy(OWNER_TAG)) {
             initialized.set(false)
         }
@@ -242,25 +323,22 @@ class ARDemoViewModel : ViewModel() {
 
     // ── 切换 Tab ────────────────────────────────────────────────────────────
 
-    // 在主线程实际执行点击时校验，拒绝排队中或重绘后迟到的旧箭头。
-    private fun isCurrentLayout(ctx: DrawingContext): Boolean =
-        drawingContext === ctx && FloatingWindowOwner.isOwnedBy(OWNER_TAG)
-
     private fun switchVisibility(newType: ARElementType) {
         val helper = drawingContext?.helper ?: return
-        val oldType = currentVisibleType ?: return
+        val oldType = currentVisibleType
         if (oldType == newType) return
         // 更新 NavBar 标题（setTextByResId 进 resIdMap，支持语言切换刷新）
         navBarTitle?.apply {
             setTextByResId(newType.displayNameRes)
             syncToRemote()
         }
-        // 先隐藏旧容器，再显示新容器，避免中间态同时可见。
-        containerIds[oldType]?.let { id ->
-            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
-        }
+        // 显示新容器
         containerIds[newType]?.let { id ->
             helper.updateView(id, RemoteViewProperty.VISIBILITY, "0") // VISIBLE
+        }
+        // 隐藏旧容器
+        oldType?.let { containerIds[it] }?.let { id ->
+            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
         }
         currentVisibleType = newType
         selectedType.postValue(newType)
@@ -283,6 +361,7 @@ class ARDemoViewModel : ViewModel() {
     // ── CRUD 操作：点 ────────────────────────────────────────────────────────
 
     private fun queryPoint() {
+        busyTypes.add(ARElementType.POINT)
         ARManager.getInstance().queryARPointInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARPointInfo>> {
              override fun onSuccess(list: List<ARPointInfo>?) {
@@ -298,7 +377,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.POINT, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.POINT))
     }
 
     private fun uploadPoint() {
@@ -329,10 +408,9 @@ class ARDemoViewModel : ViewModel() {
         val radiusM = 20.0
         val angles = doubleArrayOf(0.0, 120.0, 240.0)
 
-        uploadedPoints40.clear()
-        uploadedPoints80.clear()
         var successCount = 0
         val totalCount = 6
+        val finish = beginOperation(ARElementType.POINT, totalCount)
 
         // 上传 40m 高度的 3 个点（正交配置）
         for (angle in angles) {
@@ -341,6 +419,7 @@ class ARDemoViewModel : ViewModel() {
             val info = ARPointInfo.Builder.builder()
                 .withConfigId(cid40)
                 .withName("point_40m_${angle.toInt()}")
+                .withInteractionConfig(clickConfig)
                 .withLocation(loc)
                 .withText("${String.format("%.4f", loc.latitude)}, ${String.format("%.4f", loc.longitude)}, 40m")
                 .withTextColor(0xFF2696FF.toInt())
@@ -353,18 +432,20 @@ class ARDemoViewModel : ViewModel() {
             ARManager.getInstance().uploadARPointInfo(info, object :
                 CommonCallbacks.CompletionCallbackWithParam<String> {
                 override fun onSuccess(id: String?) {
-                    info.setName(info.name) // keep name for reference
                     uploadedPoints40.add(info)
+                    listenToUploadedElements(listOf(info.id), ARElementType.POINT)
                     successCount++
                      if (successCount == totalCount) {
                         updateResult(ARElementType.POINT, str(R.string.ar_point_upload_done))
                         showToast(str(R.string.ar_point_upload_toast))
                     }
+                    finish()
                 }
                 override fun onFailure(error: IDJIError) {
                     updateResult(ARElementType.POINT, str(R.string.ar_point_upload_failed, error.description()))
+                    finish()
                 }
-            })
+            }.onMain())
         }
 
         // 上传 80m 高度的 3 个点（透视配置）
@@ -374,6 +455,7 @@ class ARDemoViewModel : ViewModel() {
             val info = ARPointInfo.Builder.builder()
                 .withConfigId(cid80)
                 .withName("point_80m_${angle.toInt()}")
+                .withInteractionConfig(clickConfig)
                 .withLocation(loc)
                 .withText("${String.format("%.4f", loc.latitude)}, ${String.format("%.4f", loc.longitude)}, 80m")
                 .withTextColor(0xFFFF8100.toInt())
@@ -388,16 +470,19 @@ class ARDemoViewModel : ViewModel() {
                 CommonCallbacks.CompletionCallbackWithParam<String> {
                 override fun onSuccess(id: String?) {
                     uploadedPoints80.add(info)
+                    listenToUploadedElements(listOf(info.id), ARElementType.POINT)
                     successCount++
                     if (successCount == totalCount) {
                         updateResult(ARElementType.POINT, str(R.string.ar_point_upload_done))
                         showToast(str(R.string.ar_point_upload_toast))
                     }
+                    finish()
                 }
                 override fun onFailure(error: IDJIError) {
                     updateResult(ARElementType.POINT, str(R.string.ar_point_upload_failed, error.description()))
+                    finish()
                 }
-            })
+            }.onMain())
         }
     }
 
@@ -413,6 +498,7 @@ class ARDemoViewModel : ViewModel() {
 
         var doneCount = 0
         val toggling = !pointsToggled // 目标状态
+        val finish = beginOperation(ARElementType.POINT, totalCount)
 
         // 80m 点：切换文字可见性
         for (point in uploadedPoints80) {
@@ -428,11 +514,13 @@ class ARDemoViewModel : ViewModel() {
                         updateResult(ARElementType.POINT, msg)
                         showToast(msg)
                     }
+                    finish()
                 }
                 override fun onFailure(error: IDJIError) {
                     updateResult(ARElementType.POINT, str(R.string.ar_point_update_failed, error.description()))
+                    finish()
                 }
-            })
+            }.onMain())
         }
 
         // 40m 点：切换图标可见性
@@ -449,52 +537,135 @@ class ARDemoViewModel : ViewModel() {
                         updateResult(ARElementType.POINT, msg)
                         showToast(msg)
                     }
+                    finish()
                 }
                 override fun onFailure(error: IDJIError) {
                     updateResult(ARElementType.POINT, str(R.string.ar_point_update_failed, error.description()))
+                    finish()
                 }
-            })
+            }.onMain())
         }
     }
 
     private fun deletePoint() {
+        busyTypes.add(ARElementType.POINT)
+        resetPointSelection(shouldRestorePrevious = true)
         // 先查询所有点，再逐个删除
         ARManager.getInstance().queryARPointInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARPointInfo>> {
             override fun onSuccess(list: List<ARPointInfo>?) {
                 val points = list ?: emptyList()
                 if (points.isEmpty()) {
+                    busyTypes.remove(ARElementType.POINT)
                     val msg = str(R.string.ar_no_deletable, str(R.string.ar_point_title))
                     updateResult(ARElementType.POINT, msg)
                     showToast(msg)
                     return
                 }
                 var deletedCount = 0
+                val finish = beginOperation(ARElementType.POINT, points.size)
                 for (point in points) {
                     ARManager.getInstance().deleteARPointInfo(point, object :
                         CommonCallbacks.CompletionCallback {
                         override fun onSuccess() {
                             deletedCount++
+                            removeUploadedElement(point.id, ARElementType.POINT)
                             if (deletedCount == points.size) {
-                                uploadedPoints40.clear()
-                                uploadedPoints80.clear()
+                                pointsToggled = false
                                 updateResult(ARElementType.POINT, str(R.string.ar_deleted_all, points.size, str(R.string.ar_point_title)))
                                 showToast(str(R.string.ar_delete_done, points.size, str(R.string.ar_point_title)))
                             }
+                            finish()
                         }
                         override fun onFailure(error: IDJIError) {
                             updateResult(ARElementType.POINT, str(R.string.ar_point_delete_failed, error.description()))
+                            finish()
                         }
-                    })
+                    }.onMain())
                 }
             }
 
             override fun onFailure(error: IDJIError) {
+                busyTypes.remove(ARElementType.POINT)
                 val msg = str(R.string.ar_query_failed, str(R.string.ar_point_title), error.description())
                 updateResult(ARElementType.POINT, msg)
                 showToast(msg)
             }
-        })
+        }.onMain())
+    }
+
+    /** 透视点只取消此前的正交选择；线/面/圆不会进入此方法。 */
+    private fun selectOrthographicPoint(clickedId: String) {
+        if (isInteractionCleared || ARElementType.POINT in busyTypes) return
+        requestedOrthographicPointId = uploadedPoints40.find { it.id == clickedId }?.id
+        advancePointSelection()
+    }
+
+    private fun advancePointSelection() {
+        if (isPointSelectionUpdating || ARElementType.POINT in busyTypes || isInteractionCleared) return
+        val restoreId = pointToRestoreId ?: selectedOrthographicPointId
+        if (restoreId != null && (pointToRestoreId != null || restoreId != requestedOrthographicPointId)) {
+            changePointSelection(restoreId, false)
+            return
+        }
+        val targetId = requestedOrthographicPointId ?: return
+        if (targetId == selectedOrthographicPointId) return
+        // 即使更新失败，仍记录需恢复的候选点；下次先恢复，避免不确定结果造成双选。
+        pointToRestoreId = targetId
+        changePointSelection(targetId, true)
+    }
+
+    private fun changePointSelection(pointId: String, shouldSelect: Boolean) {
+        isPointSelectionUpdating = true
+        val generation = pointSelectionGeneration
+        ARManager.getInstance().queryARPointInfo(object :
+            CommonCallbacks.CompletionCallbackWithParam<List<ARPointInfo>> {
+            override fun onSuccess(points: List<ARPointInfo>?) {
+                if (generation != pointSelectionGeneration) return
+                val point = points.orEmpty().find { it.id == pointId }
+                if (point == null) {
+                    if (selectedOrthographicPointId == pointId) selectedOrthographicPointId = null
+                    if (pointToRestoreId == pointId) pointToRestoreId = null
+                    if (requestedOrthographicPointId == pointId) requestedOrthographicPointId = null
+                    isPointSelectionUpdating = false
+                    advancePointSelection()
+                    return
+                }
+                point.isSelected = shouldSelect
+                ARManager.getInstance().updateARPointInfo(point, object : CommonCallbacks.CompletionCallback {
+                    override fun onSuccess() {
+                        if (generation != pointSelectionGeneration) return
+                        uploadedPoints40.find { it.id == pointId }?.isSelected = shouldSelect
+                        selectedOrthographicPointId = if (shouldSelect) pointId else null
+                        pointToRestoreId = null
+                        isPointSelectionUpdating = false
+                        advancePointSelection()
+                    }
+                    override fun onFailure(error: IDJIError) {
+                        pointSelectionFailed(generation, error)
+                    }
+                }.onMain())
+            }
+            override fun onFailure(error: IDJIError) {
+                pointSelectionFailed(generation, error)
+            }
+        }.onMain())
+    }
+
+    private fun pointSelectionFailed(generation: Int, error: IDJIError) {
+        if (generation != pointSelectionGeneration) return
+        isPointSelectionUpdating = false
+        // 不自动重试不确定的写入，也不继续选中新点；下一次点击先恢复候选点。
+        requestedOrthographicPointId = selectedOrthographicPointId
+        updateResult(ARElementType.POINT, str(R.string.ar_point_selection_failed, error.description()))
+    }
+
+    private fun resetPointSelection(shouldRestorePrevious: Boolean = false) {
+        pointSelectionGeneration++
+        pointToRestoreId = if (shouldRestorePrevious) pointToRestoreId ?: selectedOrthographicPointId else null
+        selectedOrthographicPointId = null
+        requestedOrthographicPointId = null
+        isPointSelectionUpdating = false
     }
 
     // ── 工具：经纬度偏移计算 ─────────────────────────────────────────────────
@@ -545,16 +716,23 @@ class ARDemoViewModel : ViewModel() {
 
     /** 线/面共用的 ARPointConfig ID（正交 size=20f，无文案） */
     private var sharedShapeConfigId: String? = null
+    private var isSharedShapeConfigUploading = false
 
     /**
      * 确保共用的 ARPointConfig 已上传。若已有则直接回调，否则上传后回调。
      */
-    private fun ensureSharedShapeConfig(onReady: (String) -> Unit) {
+    private fun ensureSharedShapeConfig(type: ARElementType, onReady: (String) -> Unit) {
         val existing = sharedShapeConfigId
         if (existing != null) {
             onReady(existing)
             return
         }
+        if (isSharedShapeConfigUploading) {
+            busyTypes.remove(type)
+            showToast(str(R.string.ar_operation_busy))
+            return
+        }
+        isSharedShapeConfigUploading = true
 
         val config = ARPointConfig.Builder.builder()
             .withName("shared_shape_point_config")
@@ -571,15 +749,19 @@ class ARDemoViewModel : ViewModel() {
         ARManager.getInstance().uploadARPointConfig(config, object :
             CommonCallbacks.CompletionCallbackWithParam<String> {
             override fun onSuccess(id: String?) {
+                isSharedShapeConfigUploading = false
                 sharedShapeConfigId = id
                 Log.i(TAG, "Shared shape config uploaded, id=$id")
-                id?.let { onReady(it) }
+                if (id != null) onReady(id) else busyTypes.remove(type)
             }
 
             override fun onFailure(error: IDJIError) {
+                isSharedShapeConfigUploading = false
                 Log.e(TAG, "Upload shared shape config failed: ${error.description()}")
+                busyTypes.remove(type)
+                updateResult(type, error.description())
             }
-        })
+        }.onMain())
     }
 
     // ── CRUD 操作：线 ────────────────────────────────────────────────────────
@@ -590,6 +772,7 @@ class ARDemoViewModel : ViewModel() {
     private var uploadedLine: ARLineInfo? = null
 
     private fun queryLine() {
+        busyTypes.add(ARElementType.LINE)
         ARManager.getInstance().queryARLineInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARLineInfo>> {
             override fun onSuccess(list: List<ARLineInfo>?) {
@@ -605,7 +788,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.LINE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.LINE))
     }
 
     private fun uploadLine() {
@@ -620,7 +803,8 @@ class ARDemoViewModel : ViewModel() {
             return
         }
 
-        ensureSharedShapeConfig { cid ->
+        busyTypes.add(ARElementType.LINE)
+        ensureSharedShapeConfig(ARElementType.LINE) { cid ->
             uploadLineWithConfig(cid, center.first, center.second, getTakeoffAltitude())
         }
     }
@@ -669,6 +853,7 @@ class ARDemoViewModel : ViewModel() {
 
         val lineInfo = ARLineInfo.Builder.builder()
             .withName("demo_line")
+            .withInteractionConfig(clickConfig)
             .withPoints(pointInfos)
             .withStrokeInfo(strokeInfo)
             .withUseDepth(true)
@@ -679,6 +864,7 @@ class ARDemoViewModel : ViewModel() {
             override fun onSuccess(id: String?) {
                 linePoints.addAll(pointInfos)
                 uploadedLine = lineInfo
+                listenToUploadedElements(listOf(lineInfo.id), ARElementType.LINE)
                 val msg = str(R.string.ar_line_upload_success, id ?: "")
                 updateResult(ARElementType.LINE, msg)
                 showToast(msg)
@@ -689,7 +875,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.LINE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.LINE))
     }
 
     private fun updateLine() {
@@ -714,6 +900,7 @@ class ARDemoViewModel : ViewModel() {
             .build()
 
         line.strokeInfo = newStrokeInfo
+        busyTypes.add(ARElementType.LINE)
         ARManager.getInstance().updateARLineInfo(line, object :
             CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
@@ -728,42 +915,47 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.LINE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.LINE))
     }
 
     private fun deleteLine() {
+        busyTypes.add(ARElementType.LINE)
         ARManager.getInstance().queryARLineInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARLineInfo>> {
             override fun onSuccess(list: List<ARLineInfo>?) {
                 val lines = list ?: emptyList()
                 if (lines.isEmpty()) {
+                    busyTypes.remove(ARElementType.LINE)
                     updateResult(ARElementType.LINE, str(R.string.ar_no_deletable, str(R.string.ar_line_title)))
                     return
                 }
                 var deletedCount = 0
+                val finish = beginOperation(ARElementType.LINE, lines.size)
                 for (line in lines) {
                     ARManager.getInstance().deleteARLineInfo(line, object :
                         CommonCallbacks.CompletionCallback {
                         override fun onSuccess() {
                             deletedCount++
+                            removeUploadedElement(line.id, ARElementType.LINE)
                             if (deletedCount == lines.size) {
-                                uploadedLine = null
-                                linePoints.clear()
                                 updateResult(ARElementType.LINE, str(R.string.ar_deleted_all, lines.size, str(R.string.ar_line_title)))
                                 showToast(str(R.string.ar_delete_done, lines.size, str(R.string.ar_line_title)))
                             }
+                            finish()
                         }
                         override fun onFailure(error: IDJIError) {
                             updateResult(ARElementType.LINE, str(R.string.ar_line_delete_failed, error.description()))
+                            finish()
                         }
-                    })
+                    }.onMain())
                 }
             }
 
             override fun onFailure(error: IDJIError) {
+                busyTypes.remove(ARElementType.LINE)
                 updateResult(ARElementType.LINE, str(R.string.ar_query_failed, str(R.string.ar_line_title), error.description()))
             }
-        })
+        }.onMain())
     }
 
     // ── CRUD 操作：面 ────────────────────────────────────────────────────────
@@ -774,6 +966,7 @@ class ARDemoViewModel : ViewModel() {
     private var uploadedPolygon: ARPolygonInfo? = null
 
     private fun queryPolygon() {
+        busyTypes.add(ARElementType.POLYGON)
         ARManager.getInstance().queryARPolygonInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARPolygonInfo>> {
             override fun onSuccess(list: List<ARPolygonInfo>?) {
@@ -789,7 +982,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.POLYGON, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.POLYGON))
     }
 
     private fun uploadPolygon() {
@@ -804,7 +997,8 @@ class ARDemoViewModel : ViewModel() {
             return
         }
 
-        ensureSharedShapeConfig { cid ->
+        busyTypes.add(ARElementType.POLYGON)
+        ensureSharedShapeConfig(ARElementType.POLYGON) { cid ->
             uploadPolygonWithConfig(cid, center.first, center.second, getTakeoffAltitude())
         }
     }
@@ -863,6 +1057,7 @@ class ARDemoViewModel : ViewModel() {
 
         val info = ARPolygonInfo.Builder.builder()
             .withName("demo_polygon")
+            .withInteractionConfig(clickConfig)
             .withPoints(pointInfos)
             .withExtrusionAnchor(OpenLocation(0.0, 0.0, 0.0))
             .withTopFace(topFace)
@@ -881,6 +1076,7 @@ class ARDemoViewModel : ViewModel() {
             override fun onSuccess(id: String?) {
                 polygonPoints.addAll(pointInfos)
                 uploadedPolygon = info
+                listenToUploadedElements(listOf(info.id), ARElementType.POLYGON)
                 val msg = str(R.string.ar_polygon_upload_success, id ?: "")
                 updateResult(ARElementType.POLYGON, msg)
                 showToast(msg)
@@ -891,7 +1087,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.POLYGON, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.POLYGON))
     }
 
     private fun updatePolygon() {
@@ -949,6 +1145,7 @@ class ARDemoViewModel : ViewModel() {
         polygon.faceDistAlpha = ARDistAlpha.Builder.builder().withEnable(false).build()
         polygon.isIs3dMesh = false
 
+        busyTypes.add(ARElementType.POLYGON)
         ARManager.getInstance().updateARPolygonInfo(polygon, object :
             CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
@@ -962,7 +1159,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.POLYGON, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.POLYGON))
     }
 
     private fun hidePolygonPoints() {
@@ -974,43 +1171,48 @@ class ARDemoViewModel : ViewModel() {
                 override fun onFailure(error: IDJIError) {
                     Log.e(TAG, "hidePolygonPoints failed: ${error.description()}")
                 }
-            })
+            }.onMain())
         }
     }
 
     private fun deletePolygon() {
+        busyTypes.add(ARElementType.POLYGON)
         ARManager.getInstance().queryARPolygonInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARPolygonInfo>> {
             override fun onSuccess(list: List<ARPolygonInfo>?) {
                 val polygons = list ?: emptyList()
                 if (polygons.isEmpty()) {
+                    busyTypes.remove(ARElementType.POLYGON)
                     updateResult(ARElementType.POLYGON, str(R.string.ar_no_deletable, str(R.string.ar_polygon_title)))
                     return
                 }
                 var deletedCount = 0
+                val finish = beginOperation(ARElementType.POLYGON, polygons.size)
                 for (polygon in polygons) {
                     ARManager.getInstance().deleteARPolygonInfo(polygon, object :
                         CommonCallbacks.CompletionCallback {
                         override fun onSuccess() {
                             deletedCount++
+                            removeUploadedElement(polygon.id, ARElementType.POLYGON)
                             if (deletedCount == polygons.size) {
-                                uploadedPolygon = null
-                                polygonPoints.clear()
                                 updateResult(ARElementType.POLYGON, str(R.string.ar_deleted_all, polygons.size, str(R.string.ar_polygon_title)))
                                 showToast(str(R.string.ar_delete_done, polygons.size, str(R.string.ar_polygon_title)))
                             }
+                            finish()
                         }
                         override fun onFailure(error: IDJIError) {
                             updateResult(ARElementType.POLYGON, str(R.string.ar_polygon_delete_failed, error.description()))
+                            finish()
                         }
-                    })
+                    }.onMain())
                 }
             }
 
             override fun onFailure(error: IDJIError) {
+                busyTypes.remove(ARElementType.POLYGON)
                 updateResult(ARElementType.POLYGON, str(R.string.ar_query_failed, str(R.string.ar_polygon_title), error.description()))
             }
-        })
+        }.onMain())
     }
 
     // ── CRUD 操作：圆 ────────────────────────────────────────────────────────
@@ -1019,6 +1221,7 @@ class ARDemoViewModel : ViewModel() {
     private var uploadedCircle: ARCircleInfo? = null
 
     private fun queryCircle() {
+        busyTypes.add(ARElementType.CIRCLE)
         ARManager.getInstance().queryARCircleInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARCircleInfo>> {
             override fun onSuccess(list: List<ARCircleInfo>?) {
@@ -1034,7 +1237,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.CIRCLE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.CIRCLE))
     }
 
     private fun uploadCircle() {
@@ -1084,6 +1287,7 @@ class ARDemoViewModel : ViewModel() {
 
         val info = ARCircleInfo.Builder.builder()
             .withName("demo_circle")
+            .withInteractionConfig(clickConfig)
             .withCenter(circleCenter)
             .withRadius(20f)
             .withExtrusionAnchor(OpenLocation(0.0, 0.0, 0.0))
@@ -1097,10 +1301,12 @@ class ARDemoViewModel : ViewModel() {
             .withFaceStrokeDistAlpha(ARDistAlpha.Builder.builder().withEnable(false).build())
             .build()
 
+        busyTypes.add(ARElementType.CIRCLE)
         ARManager.getInstance().uploadARCircleInfo(info, object :
             CommonCallbacks.CompletionCallbackWithParam<String> {
             override fun onSuccess(id: String?) {
                 uploadedCircle = info
+                listenToUploadedElements(listOf(info.id), ARElementType.CIRCLE)
                 val msg = str(R.string.ar_circle_upload_success, id ?: "")
                 updateResult(ARElementType.CIRCLE, msg)
                 showToast(msg)
@@ -1111,7 +1317,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.CIRCLE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.CIRCLE))
     }
 
     private fun updateCircle() {
@@ -1169,6 +1375,7 @@ class ARDemoViewModel : ViewModel() {
         circle.bottomFaceStroke = faceStroke
         circle.faceDistAlpha = ARDistAlpha.Builder.builder().withEnable(false).build()
 
+        busyTypes.add(ARElementType.CIRCLE)
         ARManager.getInstance().updateARCircleInfo(circle, object :
             CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
@@ -1182,41 +1389,108 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.CIRCLE, msg)
                 showToast(msg)
             }
-        })
+        }.onMain(ARElementType.CIRCLE))
     }
 
     private fun deleteCircle() {
+        busyTypes.add(ARElementType.CIRCLE)
         ARManager.getInstance().queryARCircleInfo(object :
             CommonCallbacks.CompletionCallbackWithParam<List<ARCircleInfo>> {
             override fun onSuccess(list: List<ARCircleInfo>?) {
                 val circles = list ?: emptyList()
                 if (circles.isEmpty()) {
+                    busyTypes.remove(ARElementType.CIRCLE)
                     updateResult(ARElementType.CIRCLE, str(R.string.ar_no_deletable, str(R.string.ar_circle_title)))
                     return
                 }
                 var deletedCount = 0
+                val finish = beginOperation(ARElementType.CIRCLE, circles.size)
                 for (circle in circles) {
                     ARManager.getInstance().deleteARCircleInfo(circle, object :
                         CommonCallbacks.CompletionCallback {
                         override fun onSuccess() {
                             deletedCount++
+                            removeUploadedElement(circle.id, ARElementType.CIRCLE)
                             if (deletedCount == circles.size) {
-                                uploadedCircle = null
                                 updateResult(ARElementType.CIRCLE, str(R.string.ar_deleted_all, circles.size, str(R.string.ar_circle_title)))
                                 showToast(str(R.string.ar_delete_done, circles.size, str(R.string.ar_circle_title)))
                             }
+                            finish()
                         }
                         override fun onFailure(error: IDJIError) {
                             updateResult(ARElementType.CIRCLE, str(R.string.ar_circle_delete_failed, error.description()))
+                            finish()
                         }
-                    })
+                    }.onMain())
                 }
             }
 
             override fun onFailure(error: IDJIError) {
+                busyTypes.remove(ARElementType.CIRCLE)
                 updateResult(ARElementType.CIRCLE, str(R.string.ar_query_failed, str(R.string.ar_circle_title), error.description()))
             }
-        })
+        }.onMain())
+    }
+
+    // ── 点击交互：四类用例共用业务监听，结果回到各自卡片 ───────────────────────
+
+    private fun listenToUploadedElements(elementIds: List<String>, type: ARElementType) {
+        val newIds = elementIds.filter { elementId ->
+            if (interactionElementTypes.containsKey(elementId)) false else {
+                interactionElementTypes[elementId] = type
+                true
+            }
+        }
+        if (newIds.isEmpty()) return
+        ARManager.getInstance().addARElementEventListener(newIds, elementEventListener,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    Log.i(TAG, "AR click listener registered for ${newIds.size} elements")
+                }
+                override fun onFailure(error: IDJIError) {
+                    val activeIds = newIds.filter { interactionElementTypes.remove(it) != null }
+                    if (activeIds.isNotEmpty()) {
+                        updateResult(type, str(R.string.ar_interaction_failed, error.description()))
+                    }
+                }
+            }.onMain())
+    }
+
+    private fun removeUploadedElement(elementId: String, type: ARElementType) {
+        when (type) {
+            ARElementType.POINT -> {
+                uploadedPoints40.removeAll { it.id == elementId }
+                uploadedPoints80.removeAll { it.id == elementId }
+                if (selectedOrthographicPointId == elementId) selectedOrthographicPointId = null
+                if (requestedOrthographicPointId == elementId) requestedOrthographicPointId = null
+                if (pointToRestoreId == elementId) pointToRestoreId = null
+            }
+            ARElementType.LINE -> if (uploadedLine?.id == elementId) {
+                uploadedLine = null
+                linePoints.clear()
+            }
+            ARElementType.POLYGON -> if (uploadedPolygon?.id == elementId) {
+                uploadedPolygon = null
+                polygonPoints.clear()
+            }
+            ARElementType.CIRCLE -> if (uploadedCircle?.id == elementId) uploadedCircle = null
+            else -> Unit
+        }
+        if (interactionElementTypes.remove(elementId) != null) {
+            ARManager.getInstance().removeARElementEventListener(listOf(elementId), elementEventListener)
+        }
+    }
+
+    override fun onCleared() {
+        isInteractionCleared = true
+        resetPointSelection()
+        interactionGeneration++
+        ARManager.getInstance().removeARElementEventListener(interactionElementTypes.keys.toList(), elementEventListener)
+        interactionElementTypes.clear()
+        busyTypes.clear()
+        RemoteLinkManager.getInstance().removeServerStateListener(interactionConnectionListener)
+        interactionHandler.removeCallbacksAndMessages(null)
+        super.onCleared()
     }
 
     // ── 雷达 ────────────────────────────────────────────────────────────────
@@ -1240,7 +1514,7 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.RADAR, msg)
                 showToast(msg)
             }
-        })
+        }.onMain())
     }
 
     private fun disableRadar() {
@@ -1261,10 +1535,74 @@ class ARDemoViewModel : ViewModel() {
                 updateResult(ARElementType.RADAR, msg)
                 showToast(msg)
             }
-        })
+        }.onMain())
     }
 
+    // ── AR 投射开关 ───────────────────────────────────────────────────────────
+
+    /**
+     * 开启 / 关闭本插件上传的 AR 在指定码流上的投射。
+     * @param index   目标码流对应的相机位（FPV / LEFT_OR_MAIN）
+     * @param enabled true：在该码流上投射；false：关闭本插件的 AR 投射
+     */
+    private fun setProjection(index: ComponentIndexType, enabled: Boolean) {
+        val streamName = projectionStreamName(index)
+        ARManager.getInstance().setARProjectionEnabled(index, enabled, object :
+            CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                val state = str(if (enabled) R.string.ar_projection_state_shown else R.string.ar_projection_state_hidden)
+                val msg = str(R.string.ar_projection_result, streamName, state)
+                updateResult(ARElementType.PROJECTION, msg)
+                showToast(msg)
+            }
+
+            override fun onFailure(error: IDJIError) {
+                val msg = str(R.string.ar_projection_failed, streamName, error.description())
+                updateResult(ARElementType.PROJECTION, msg)
+                showToast(msg)
+            }
+        }.onMain())
+        val msg = "setARProjectionEnabled not implemented yet: $streamName enabled=$enabled"
+        updateResult(ARElementType.PROJECTION, msg)
+        showToast(msg)
+    }
+
+    /** 码流显示名 */
+    private fun projectionStreamName(index: ComponentIndexType): String =
+        when (index) {
+            ComponentIndexType.FPV -> str(R.string.ar_projection_group_fpv)
+            else -> str(R.string.ar_projection_group_left_or_main)
+        }
+
     // ── 工具方法 ─────────────────────────────────────────────────────────────
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == interactionHandler.looper) action()
+        else interactionHandler.post { action() }
+    }
+
+    private fun runAction(type: ARElementType, action: () -> Unit) = runOnMain {
+        if (isInteractionCleared) return@runOnMain
+        if (type in busyTypes || (type == ARElementType.POINT && isPointSelectionUpdating)) {
+            showToast(str(R.string.ar_operation_busy))
+        } else action()
+    }
+
+    /** 成功和失败都算完成；批量回调全部返回后才允许下一次操作。 */
+    private fun beginOperation(type: ARElementType, count: Int): () -> Unit {
+        busyTypes.add(type)
+        var remaining = count
+        return {
+            remaining--
+            if (remaining == 0) busyTypes.remove(type)
+        }
+    }
+
+    private fun CommonCallbacks.CompletionCallback.onMain(type: ARElementType? = null) =
+        callbackDispatcher.wrap(this) { if (type != null) busyTypes.remove(type) }
+
+    private fun <T> CommonCallbacks.CompletionCallbackWithParam<T>.onMain(type: ARElementType? = null) =
+        callbackDispatcher.wrap(this) { if (type != null) busyTypes.remove(type) }
 
     private fun updateResult(type: ARElementType, text: String) {
         val helper = drawingContext?.helper ?: return
@@ -1277,11 +1615,9 @@ class ARDemoViewModel : ViewModel() {
     }
 
     private fun showToast(msg: String) {
-        mainHandler.post {
-            val ctx = PluginApplication.instance
-            if (ctx != null) {
-                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-            }
+        val ctx = PluginApplication.instance
+        if (ctx != null) {
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         }
     }
 }

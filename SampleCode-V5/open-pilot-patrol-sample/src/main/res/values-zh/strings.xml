@@ -140,6 +140,14 @@
     <string name="status_paused">已暂停</string>
     <string name="status_pending_download">待拉取</string>
     <string name="status_downloaded">已下载</string>
+    <string name="simulator_title">飞行模拟器</string>
+    <string name="simulator_coordinates">测试坐标\n纬度：22.5799591658722\n经度：113.940530488361</string>
+    <string name="simulator_enable">开启</string>
+    <string name="simulator_disable">关闭</string>
+    <string name="simulator_enabled">模拟器已开启</string>
+    <string name="simulator_disabled">模拟器已关闭</string>
+    <string name="simulator_enable_failed">模拟器开启失败：%1$s</string>
+    <string name="simulator_disable_failed">模拟器关闭失败：%1$s</string>
     <string name="cancel">取消</string>
 
     <!-- 巡逻航线流程（浮窗阶段、控制与提示） -->
@@ -284,6 +292,12 @@
     <string name="route_cloud_provided">云端已提供航线</string>
     <string name="route_cloud_not_required">无需航线</string>
     <string name="route_cloud_invalid">航线无效</string>
+    <string name="debug_menu_simulate_match">模拟识别命中</string>
+    <string name="debug_menu_simulator">飞行模拟器</string>
+    <string name="debug_menu_title">调试菜单</string>
+    <string name="debug_simulate_match_accepted">已注入模拟命中</string>
+    <string name="debug_simulate_kind_title">选择模拟命中类别</string>
+    <string name="debug_simulate_match_rejected">模拟命中被拒绝：%1$s</string>
     <string name="fw_btn_resume_route">恢复航线</string>
     <string name="fw_match_camera_not_ready_toast">相机未就绪，已跳过本次拍摄</string>
     <string name="fw_match_capture_failed_toast">拍照失败，航线已暂停</string>

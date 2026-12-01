@@ -5,8 +5,6 @@ import android.os.Bundle
 import android.text.method.ScrollingMovementMethod
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.view.Surface
-import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -33,51 +31,27 @@ import dji.v5.manager.intelligent.flyto.FlyToTarget
 import dji.v5.manager.intelligent.poi.POIInfo
 import dji.v5.manager.intelligent.poi.POITarget
 import dji.v5.manager.intelligent.smarttrack.SmartTrackInfo
+import dji.v5.manager.intelligent.smarttrack.SmartTrackTarget
 import dji.v5.manager.intelligent.spotlight.SpotLightInfo
-import dji.v5.manager.interfaces.ICameraStreamManager
-import dji.v5.utils.common.AndUtil
-import dji.v5.utils.common.JsonUtil
+import dji.v5.manager.intelligent.spotlight.SpotLightTarget
 import dji.v5.ux.map.MapWidget
 import dji.v5.ux.mapkit.core.maps.DJIMap
-import dji.v5.ux.mapkit.core.models.DJIBitmapDescriptor
-import dji.v5.ux.mapkit.core.models.DJIBitmapDescriptorFactory
 import dji.v5.ux.mapkit.core.models.DJILatLng
-import dji.v5.ux.mapkit.core.models.annotations.DJICircle
-import dji.v5.ux.mapkit.core.models.annotations.DJICircleOptions
-import dji.v5.ux.mapkit.core.models.annotations.DJIMarkerOptions
-import java.math.BigDecimal
-import java.math.RoundingMode
-import kotlin.math.abs
+import dji.v5.ux.flight.intelligent.GestureCoordinates
+import dji.v5.ux.flight.intelligent.GestureViewSize
+import dji.v5.ux.flight.intelligent.IntelligentFlightInputMapper
+import dji.v5.ux.flight.intelligent.TargetGesture
 import kotlin.math.absoluteValue
-
 
 class IntelligentFlightFragment : DJIFragment() {
 
     private val cameraViewModel: CameraStreamDetailVM by viewModels()
-    private var surface: Surface? = null
-    private var width = -1
-    private var height = -1
-    private val cameraSurfaceCallback = object : SurfaceHolder.Callback {
-        override fun surfaceCreated(holder: SurfaceHolder) {
-            surface = holder.surface
-        }
-
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            this@IntelligentFlightFragment.width = width
-            this@IntelligentFlightFragment.height = height
-            updateCameraStream()
-        }
-
-        override fun surfaceDestroyed(holder: SurfaceHolder) {
-            width = 0
-            height = 0
-            updateCameraStream()
-        }
-    }
+    private val cameraHost by lazy { IntelligentFlightCameraHost(cameraViewModel) }
+    private var mapHost: IntelligentFlightMapHost? = null
 
     private var startX = 0f
     private var startY = 0f
-    private var needSendBoundInfo = false
+    private var shouldSendBoundInfo = false
 
     private var binding: FragIntelligentFlightPageBinding? = null
     private val intelligentVM: IntelligentFlightVM by viewModels()
@@ -91,31 +65,18 @@ class IntelligentFlightFragment : DJIFragment() {
     private var aircraftHeight = 0.0
     private var aircraftLocation = LocationCoordinate2D()
 
-    /**
-     * POI
-     */
-    private var poiCircleMarker: DJICircle? = null
-    private var poiCircleStrokeMarker: DJICircle? = null
     private var poiInfo = POIInfo()
     private var lastPoiLocation: LocationCoordinate3D = LocationCoordinate3D()
     private var lastPoiRadius: Double = 0.0
-    private val normalIcon: DJIBitmapDescriptor = DJIBitmapDescriptorFactory.fromResource(R.mipmap.ic_pin_map_v2)
-    private val bound = DoubleRect()
+    private var bound: DoubleRect? = null
 
-    /**
-     * fly to
-     */
     private var flyToInfo = FlyToInfo()
-
-    /**
-     * spot light
-     */
     private var spotLightInfo = SpotLightInfo()
-
-    /**
-     * smart track
-     */
+    private var spotLightTarget: SpotLightTarget? = null
+    private var spotLightTargetCount = 0
     private var smartTrackInfo = SmartTrackInfo()
+    private var smartTrackTarget: SmartTrackTarget? = null
+    private var smartTrackTargetCount = 0
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -123,6 +84,7 @@ class IntelligentFlightFragment : DJIFragment() {
         savedInstanceState: Bundle?
     ): View? {
         binding = FragIntelligentFlightPageBinding.inflate(inflater, container, false)
+        binding?.mapWidget?.let { mapHost = IntelligentFlightMapHost(it) }
         return binding?.root
     }
 
@@ -138,9 +100,8 @@ class IntelligentFlightFragment : DJIFragment() {
         addMapListener()
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private fun initForCommon() {
-        binding?.svCamera?.holder?.addCallback(cameraSurfaceCallback)
+        binding?.svCamera?.holder?.addCallback(cameraHost)
         binding?.intelligentFlightInfoTv?.movementMethod = ScrollingMovementMethod.getInstance()
 
         intelligentVM.initListener()
@@ -168,6 +129,11 @@ class IntelligentFlightFragment : DJIFragment() {
             intelligentModels = it
             updateIntelligentFlightInfo()
         }
+        initCommonButtons()
+        initTargetGesture()
+    }
+
+    private fun initCommonButtons() {
         binding?.btnSelectCamera?.setOnClickListener {
             selectCamera()
         }
@@ -209,35 +175,44 @@ class IntelligentFlightFragment : DJIFragment() {
             binding?.overLayerView?.visibility = View.VISIBLE
             updateInfoStyle(showFpv = true)
         }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun initTargetGesture() {
         binding?.svCamera?.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.x
                     startY = event.y
                     binding?.overLayerView?.onSelectBoundInfo(null)
-                    needSendBoundInfo = false
+                    shouldSendBoundInfo = false
+                    bound = null
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (calcManhattanDistance(startX, startY, event.getX(), event.getY()) < 20) {
-                        needSendBoundInfo = false
+                    val coordinates = GestureCoordinates(startX.toDouble(), startY.toDouble(), event.x.toDouble(), event.y.toDouble())
+                    if (IntelligentFlightInputMapper.manhattanDistance(coordinates) < 20) {
+                        shouldSendBoundInfo = false
                         return@setOnTouchListener true
                     }
-                    bound.x = ((startX + event.x) / 2 / v.width).toDouble()
-                    bound.y = ((startY + event.y) / 2 / v.height).toDouble()
-                    bound.width = abs((event.x - startX).toDouble()) / v.width
-                    bound.height = abs((event.y - startY).toDouble()) / v.height
+                    bound = IntelligentFlightInputMapper.mapTargetGesture(TargetGesture(coordinates, GestureViewSize(v.width, v.height)))
                     binding?.overLayerView?.onSelectBoundInfo(bound)
-                    needSendBoundInfo = true
+                    shouldSendBoundInfo = bound != null
                 }
 
                 MotionEvent.ACTION_UP -> {
                     binding?.overLayerView?.onSelectBoundInfo(null)
-                    if (needSendBoundInfo) {
-                        intelligentVM.selectManualTarget(bound)
+                    if (shouldSendBoundInfo) {
+                        bound?.let { intelligentVM.selectManualTarget(it) }
                     }
+                    shouldSendBoundInfo = false
+                    bound = null
                 }
-
+                MotionEvent.ACTION_CANCEL -> {
+                    binding?.overLayerView?.onSelectBoundInfo(null)
+                    shouldSendBoundInfo = false
+                    bound = null
+                }
                 else -> {}
             }
             return@setOnTouchListener true
@@ -297,7 +272,7 @@ class IntelligentFlightFragment : DJIFragment() {
             }
         }
         binding?.btnSetPoiCircleSpeed?.setOnClickListener {
-            val index = generateSequence(-1.0) { BigDecimal(it + 0.1).setScale(1, RoundingMode.HALF_UP).toDouble() }.takeWhile { it <= 1.0 }.toList()
+            val index = IntelligentFlightInputMapper.circleSpeeds
             initPopupNumberPicker(Helper.makeList(index)) {
                 intelligentVM.updatePOICircleSpeed(index[indexChosen[0]])
                 resetIndex()
@@ -306,17 +281,22 @@ class IntelligentFlightFragment : DJIFragment() {
         intelligentVM.poiInfo.observe(viewLifecycleOwner) {
             poiInfo = it
             updateIntelligentFlightInfo()
-            if (!it.isRunning) {
-                clearPoiInfo()
-                return@observe
+            updatePoiMap()
+        }
+        intelligentVM.poiTarget.observe(viewLifecycleOwner) { updatePoiMap() }
+    }
+
+    private fun updatePoiMap() {
+        if (!poiInfo.isRunning) {
+            mapHost?.clearPoiInfo()
+            return
+        }
+        intelligentVM.poiTarget.value?.targetLocation?.let { targetLocation ->
+            if (lastPoiLocation != targetLocation || (lastPoiRadius - poiInfo.radius).absoluteValue > 0.1) {
+                mapHost?.updatePOICircleLocation(targetLocation, poiInfo.radius)
             }
-            intelligentVM.poiTarget.value?.targetLocation?.let { targetLocation ->
-                if (lastPoiLocation != targetLocation || (lastPoiRadius - it.radius).absoluteValue > 0.1) {
-                    updatePOICircleLocation(targetLocation, it.radius)
-                }
-                lastPoiLocation = targetLocation
-                lastPoiRadius = it.radius
-            }
+            lastPoiLocation = targetLocation
+            lastPoiRadius = poiInfo.radius
         }
     }
 
@@ -361,6 +341,16 @@ class IntelligentFlightFragment : DJIFragment() {
             spotLightInfo = it
             updateIntelligentFlightInfo()
         }
+        intelligentVM.spotLightTarget.observe(viewLifecycleOwner) {
+            spotLightTarget = it
+            spotLightTargetCount++
+            updateIntelligentFlightInfo()
+        }
+        intelligentVM.smartTrackTarget.observe(viewLifecycleOwner) {
+            smartTrackTarget = it
+            smartTrackTargetCount++
+            updateIntelligentFlightInfo()
+        }
     }
 
     private fun initForSpotLight() {
@@ -402,6 +392,10 @@ class IntelligentFlightFragment : DJIFragment() {
     }
 
     private fun initForSmartTrack() {
+        intelligentVM.smartTrackInfo.observe(viewLifecycleOwner) {
+            smartTrackInfo = it
+            updateIntelligentFlightInfo()
+        }
         binding?.btnStartSmartTrack?.setOnClickListener {
             intelligentVM.startSmartTrack()
         }
@@ -434,68 +428,12 @@ class IntelligentFlightFragment : DJIFragment() {
             if (isOpen) {
                 binding?.mapWidget?.map?.setOnMapClickListener {
                     pinPoints.add(it)
-                    showWaypoints(it)
+                    mapHost?.showWaypoint(it)
                 }
             } else {
                 binding?.mapWidget?.map?.removeAllOnMapClickListener()
             }
         }
-    }
-
-    private fun showWaypoints(pos: DJILatLng) {
-        val options = DJIMarkerOptions()
-        options.position(pos)
-            .draggable(false)
-            .anchor(0.5f, 0.5f)
-            .icon(normalIcon)
-        binding?.mapWidget?.map?.addMarker(options)
-    }
-
-    private fun updatePOICircleLocation(location: LocationCoordinate3D, radius: Double) {
-        val position = DJILatLng(location.latitude, location.longitude)
-        if (!position.isAvailable) {
-            return
-        }
-        if (poiCircleMarker != null && poiCircleStrokeMarker != null) {
-            poiCircleMarker?.setCircle(position, radius)
-            poiCircleMarker?.setVisible(true)
-            poiCircleStrokeMarker?.setCircle(position, radius)
-            poiCircleStrokeMarker?.setVisible(true)
-        } else {
-            initPoiCircleOnMap(position, radius)
-        }
-    }
-
-    /**
-     * 初始化 POI 环绕
-     *
-     * @param poiLocation
-     */
-    private fun initPoiCircleOnMap(poiLocation: DJILatLng, radius: Double) {
-        if (!poiLocation.isAvailable) {
-            return
-        }
-        if (poiCircleStrokeMarker == null) {
-            val poiCircleStrokeOptions: DJICircleOptions = DJICircleOptions()
-                .center(poiLocation)
-                .radius(radius)
-                .strokeWidth(AndUtil.getDimension(dji.v5.ux.R.dimen.uxsdk_2_dp) + AndUtil.getDimension(dji.v5.ux.R.dimen.uxsdk_1_dp))
-                .strokeColor(AndUtil.getResColor(R.color.black_half))
-            poiCircleStrokeMarker = binding?.mapWidget?.map?.addSingleCircle(poiCircleStrokeOptions)
-        }
-        if (poiCircleMarker == null) {
-            val poiCircleOptions: DJICircleOptions = DJICircleOptions()
-                .center(poiLocation)
-                .radius(radius)
-                .strokeWidth(AndUtil.getDimension(dji.v5.ux.R.dimen.uxsdk_2_dp))
-                .strokeColor(AndUtil.getResColor(dji.v5.ux.R.color.uxsdk_green_in_dark))
-            poiCircleMarker = binding?.mapWidget?.map?.addSingleCircle(poiCircleOptions)
-        }
-    }
-
-    private fun clearPoiInfo() {
-        poiCircleMarker?.isVisible = false
-        poiCircleStrokeMarker?.isVisible = false
     }
 
     private fun selectPinPoints(onAction: ((LocationCoordinate3D) -> Unit)) {
@@ -519,71 +457,25 @@ class IntelligentFlightFragment : DJIFragment() {
         selectPinPoints { location ->
             KeyValueDialogUtil.showInputDialog(
                 activity, "(MaxSpeed,SecurityTakeoffHeight,TargetHeight)",
-                "14,20,50", "", false
+                IntelligentFlightInputMapper.DEFAULT_FLY_TO_INPUT, "", false
             ) {
-                var maxSpeed = 0
-                var securityTakeoffHeight = 0
-                var targetHeight = 0
-                it?.split(",")?.apply {
-                    if (this.size != 3 && this[0].toIntOrNull() == null && this[1].toIntOrNull() == null && this[2].toIntOrNull() == null) {
-                        ToastUtils.showToast("Value Parse Error")
-                        return@showInputDialog
-                    }
-                    maxSpeed = this[0].toInt()
-                    securityTakeoffHeight = this[1].toInt()
-                    targetHeight = this[2].toInt()
+                val input = IntelligentFlightInputMapper.parseFlyToInput(it)
+                if (input == null) {
+                    ToastUtils.showToast("Value Parse Error")
+                    return@showInputDialog
                 }
-                val target = FlyToTarget()
-                target.targetLocation = location
-                target.targetLocation.altitude = targetHeight.toDouble()
-                target.maxSpeed = maxSpeed
-                target.securityTakeoffHeight = securityTakeoffHeight
-                onAction(target)
+                onAction(IntelligentFlightInputMapper.createFlyToTarget(location, input))
             }
         }
     }
 
     private fun updateIntelligentFlightInfo() {
-        val sb = StringBuffer()
-        sb.append("lat:${String.format("%.3f", aircraftLocation.latitude)},lng:${String.format("%.3f", aircraftLocation.longitude)},")
-            .append("height:${String.format("%.2f", aircraftHeight)}\n")
-        sb.append("${JsonUtil.toJson(intelligentFlightInfo)}\n")
-        sb.append("runningModelIndex:$runningModelIndex\n")
-        sb.append("intelligentModels:${JsonUtil.toJson(intelligentModels)}\n")
-        sb.append("\n")
-        sb.append("-- Intelligent Flight End --\n")
-        sb.append("\n")
-        sb.append("-- POI Info --\n")
-        sb.append("$poiInfo\n")
-        sb.append("-- POI End --\n")
-        sb.append("\n")
-        sb.append("-- Fly To Info Information --\n")
-        sb.append("$flyToInfo\n")
-        sb.append("-- Fly To Info End --\n")
-        sb.append("\n")
-        sb.append("-- Spot Light Info --\n")
-        sb.append("$spotLightInfo\n")
-        sb.append("-- Spot Light Info End --\n")
-        sb.append("\n")
-        sb.append("-- Smart Track Info --\n")
-        sb.append("$smartTrackInfo\n")
-        sb.append("-- Smart Track Info End --\n")
-        sb.append("\n")
-        binding?.intelligentFlightInfoTv?.text = sb.toString()
-    }
-
-    private fun updateCameraStream() {
-        if (width <= 0 || height <= 0 || surface == null) {
-            if (surface != null) {
-                cameraViewModel.removeCameraStreamSurface(surface!!)
-            }
-            return
-        }
-        cameraViewModel.putCameraStreamSurface(
-            surface!!,
-            width,
-            height,
-            ICameraStreamManager.ScaleType.FIX_XY
+        binding?.intelligentFlightInfoTv?.text = IntelligentFlightStatusFormatter.format(
+            IntelligentFlightStatus(
+                IntelligentFlightTelemetry(aircraftLocation, aircraftHeight, intelligentFlightInfo, runningModelIndex, intelligentModels),
+                IntelligentMissionStatus(poiInfo, flyToInfo, spotLightInfo, smartTrackInfo),
+                IntelligentTargetStatus(spotLightTarget, spotLightTargetCount, smartTrackTarget, smartTrackTargetCount)
+            )
         )
     }
 
@@ -594,7 +486,7 @@ class IntelligentFlightFragment : DJIFragment() {
         )
         initPopupNumberPicker(Helper.makeList(index)) {
             cameraViewModel.setCameraIndex(index[indexChosen[0]])
-            updateCameraStream()
+            cameraHost.updateCameraStream()
             resetIndex()
         }
     }
@@ -606,13 +498,9 @@ class IntelligentFlightFragment : DJIFragment() {
         )
         initPopupNumberPicker(Helper.makeList(index)) {
             cameraViewModel.changeCameraLens(index[indexChosen[0]])
-            updateCameraStream()
+            cameraHost.updateCameraStream()
             resetIndex()
         }
-    }
-
-    private fun calcManhattanDistance(point1X: Float, point1Y: Float, point2X: Float, point2Y: Float): Double {
-        return abs((point1X - point2X).toDouble()) + abs((point1Y - point2Y).toDouble())
     }
 
     override fun onPause() {
@@ -626,9 +514,19 @@ class IntelligentFlightFragment : DJIFragment() {
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
-        binding?.mapWidget?.onDestroy()
         intelligentVM.cleanListener()
-        binding?.svCamera?.holder?.removeCallback(cameraSurfaceCallback)
+        binding?.svCamera?.holder?.removeCallback(cameraHost)
+        cameraHost.detach()
+        binding?.svCamera?.setOnTouchListener(null)
+        binding?.mapWidget?.map?.removeAllOnMapClickListener()
+        binding?.mapWidget?.onDestroy()
+        pinPoints.clear()
+        mapHost = null
+        bound = null
+        shouldSendBoundInfo = false
+        lastPoiLocation = LocationCoordinate3D()
+        lastPoiRadius = 0.0
+        binding = null
+        super.onDestroyView()
     }
 }

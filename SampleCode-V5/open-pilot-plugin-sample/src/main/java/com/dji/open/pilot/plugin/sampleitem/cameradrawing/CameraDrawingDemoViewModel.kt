@@ -1,6 +1,8 @@
 package com.dji.open.pilot.plugin.sampleitem.cameradrawing
 
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -55,13 +57,22 @@ class CameraDrawingDemoViewModel : ViewModel() {
     /** 各 Tab 对应的容器 viewId（用于切换 VISIBILITY） */
     private val containerIds = mutableMapOf<CameraDrawingType, String>()
 
-    // 容器可见性的唯一事实来源，仅在主线程读写；selectedType 只通知 Activity。
-    // postValue 异步更新，Activity 菜单也会修改 selectedType，不能据此切换容器。
+    /**
+     * 当前处于 VISIBLE 状态的 Tab，是悬浮窗容器可见性的唯一事实来源。
+     *
+     * 不复用 selectedType：MutableLiveData.postValue 为异步投递，
+     * 相邻两次切换会读到尚未刷新的旧值，导致多个容器同时可见。
+     * selectedType 仅承担 Activity 侧 UI 通知。
+     *
+     * 线程约束：仅在主线程读写（initAllLayouts 由按钮点击触发，
+     * 切换由 NavBarHelper 的 mainHandler 投递），故无需 @Volatile。
+     */
     private var currentVisibleType: CameraDrawingType? = null
 
     /** NavBar 标题组件（持引用，供 setTextByResId 切换，走 resIdMap 支持语言刷新） */
     private var navBarTitle: dji.v5.ux.remoteview.RemoteText? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val initialized = AtomicBoolean(false)
     private var drawingContext: DrawingContext? = null
 
@@ -73,11 +84,6 @@ class CameraDrawingDemoViewModel : ViewModel() {
     fun initAllLayouts() {
         if (!initialized.compareAndSet(false, true)) return
 
-        drawingContext = null
-        currentVisibleType = null
-        navBarTitle = null
-        containerIds.clear()
-        resultTextIds.clear()
         val helper = RemoteViewHelper.floatingBoxHelper
         helper.clearLayout()
         helper.setPageLayoutParamWrapContent()
@@ -92,8 +98,8 @@ class CameraDrawingDemoViewModel : ViewModel() {
 
         val initialType = CameraDrawingType.BOX
         navBarTitle = NavBarHelper.draw(ctx, root, initialType.displayNameRes,
-            onPrev = { if (isCurrentLayout(ctx)) switchToPrev() },
-            onNext = { if (isCurrentLayout(ctx)) switchToNext() }
+            onPrev = { switchToPrev() },
+            onNext = { switchToNext() }
         )
 
         CameraDrawingType.values().forEach { type ->
@@ -133,24 +139,19 @@ class CameraDrawingDemoViewModel : ViewModel() {
 
     // ── 切换 Tab ────────────────────────────────────────────────────────────
 
-    // 在主线程实际执行点击时校验，拒绝排队中或重绘后迟到的旧箭头。
-    private fun isCurrentLayout(ctx: DrawingContext): Boolean =
-        drawingContext === ctx && FloatingWindowOwner.isOwnedBy(OWNER_TAG)
-
     private fun switchVisibility(newType: CameraDrawingType) {
         val helper = drawingContext?.helper ?: return
-        val oldType = currentVisibleType ?: return
+        val oldType = currentVisibleType
         if (oldType == newType) return
         navBarTitle?.apply {
             setTextByResId(newType.displayNameRes)
             syncToRemote()
         }
-        // 先隐藏旧容器，再显示新容器，避免中间态同时可见。
-        containerIds[oldType]?.let { id ->
-            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
-        }
         containerIds[newType]?.let { id ->
             helper.updateView(id, RemoteViewProperty.VISIBILITY, "0") // VISIBLE
+        }
+        oldType?.let { containerIds[it] }?.let { id ->
+            helper.updateView(id, RemoteViewProperty.VISIBILITY, "8") // GONE
         }
         currentVisibleType = newType
         selectedType.postValue(newType)
@@ -321,8 +322,9 @@ class CameraDrawingDemoViewModel : ViewModel() {
     }
 
     private fun showToast(msg: String) {
-        val ctx = PluginApplication.instance ?: return
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        mainHandler.post {
+            Toast.makeText(PluginApplication.instance, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 }
 

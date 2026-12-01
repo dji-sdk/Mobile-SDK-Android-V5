@@ -5,6 +5,7 @@ import dji.open.pilot.base.ui.RemoteView
 import dji.open.pilot.base.ui.model.DividerConfig
 import dji.open.pilot.base.ui.model.ListItemData
 import dji.open.pilot.base.ui.model.ListItemOperation
+import dji.open.pilot.base.ui.model.ListScrollMode
 import dji.open.pilot.base.ui.model.OperationResult
 import dji.open.pilot.base.ui.model.RemoteViewProperty
 import dji.open.pilot.base.ui.model.ViewType
@@ -47,6 +48,18 @@ import dji.v5.utils.common.JsonUtil
  *         ListItemData.iconText("id2", "file.png", RemoteLangUtils.getString(R.string.item_file))
  *     )
  * }
+ * ```
+ *
+ * Item 样式配置（上下内间距、主标题行数，通用样式与内容解耦，见 [ItemStyle]）：
+ * ```kotlin
+ * listView.setItems(listOf(
+ *     // 紧凑单行，越界末尾省略（padding 2dp，比默认 8dp 更紧凑）
+ *     ListItemData.text("id1", "很长的一行日志……",
+ *         ItemStyle.create().padding(2, 2).maxLines(1)),
+ *     // 多行换行（末行末尾省略）
+ *     ListItemData.text("id2", "需要换行展示的长文本内容……",
+ *         ItemStyle.create().padding(2, 2).maxLines(3))
+ * ))
  * ```
  */
 
@@ -171,6 +184,18 @@ class RemoteListView(
         return helper.updateView(remoteView.id, RemoteViewProperty.LIST_ITEM_CLICK_ENABLED, enabled.toString())
     }
 
+    /**
+     * 设置列表滚动模式。
+     *
+     * 控制列表在数据变更（如 [insertItem]）时的自动滚动行为，
+     * 适用于日志/终端等"跟随最新内容"的场景。默认 [ListScrollMode.NONE]（不滚动）。
+     *
+     * @param mode 滚动模式，见 [ListScrollMode]
+     */
+    fun setScrollMode(mode: ListScrollMode): OperationResult {
+        return helper.updateView(remoteView.id, RemoteViewProperty.LIST_SCROLL_MODE, mode.value.toString())
+    }
+
     // endregion
 
     // region 事件订阅
@@ -224,6 +249,6 @@ class RemoteListView(
 
     companion object {
         /** 列表最大Item数量 */
-        const val MAX_ITEM_COUNT = 100
+        const val MAX_ITEM_COUNT = 1000
     }
 }

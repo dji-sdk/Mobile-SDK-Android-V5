@@ -1,12 +1,17 @@
 package com.dji.open.pilot.plugin.sampleitem.mediatask
 
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.util.Log
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
@@ -22,6 +27,7 @@ import com.dji.open.pilot.plugin.main.MainViewModel
 import com.dji.open.pilot.plugin.sampleitem.mediatask.adapter.MediaFileAdapter
 import dji.open.pilot.client.manager.ServerState
 import dji.sdk.keyvalue.value.camera.CameraStorageLocation
+import dji.sdk.keyvalue.value.camera.MediaFileType
 import dji.sdk.keyvalue.value.common.ComponentIndexType
 import dji.v5.manager.datacenter.media.MediaFile
 import java.io.File
@@ -32,13 +38,30 @@ import java.io.File
  * 左侧控制区（单列垂直排布，Spinner 下拉框，相机级 XMP、拉取、下载等操作）。
  * 右侧主内容区（默认展示全屏网格；点击后叠加展示详情面板）。
  *
- * 能力边界：REMOTE 模式下删除与视频播放不被支持，本页保留入口但永久禁用，不绑定任何 SDK 调用。
+ * 能力边界：REMOTE 模式下删除与**机上视频回放**（`MediaManager.playVideo`，依赖本进程图传链路）
+ * 不被支持，本页保留入口但永久禁用，不绑定任何 SDK 调用。
+ *
+ * 与之无关的是「播放本地视频」：播放的是已完整下载到 app-specific 目录的 MP4/MOV 原片，
+ * 纯本地解码、不经过任何 AIDL，因此断开 Pilot 连接时同样可用。
  */
 class MediaTaskDemoActivity : BaseDemoActivity() {
 
     private companion object {
+        const val TAG = "MediaTaskDemoActivity"
         const val GRID_SPAN_COUNT = 3
         const val GRID_SPACING_DP = 4
+
+        /** Android 原生可解的容器类型；红外视频（SEQ）不在其列。 */
+        val LOCALLY_PLAYABLE_TYPES = setOf(MediaFileType.MOV, MediaFileType.MP4)
+
+        /** 视觉上属于「视频」的类型，决定播放叠加按钮是否出现（照片/日志类一律不出现）。 */
+        val VIDEO_FILE_TYPES = LOCALLY_PLAYABLE_TYPES + MediaFileType.SEQ
+
+        /** 播放中 overlay 的自动淡出延时，对齐 Android 原生 MediaController 的 3s 量级。 */
+        const val OVERLAY_AUTO_HIDE_DELAY_MS = 2_500L
+
+        /** 播放进度刷新间隔。 */
+        const val PROGRESS_TICK_INTERVAL_MS = 500L
 
         val COMPONENT_OPTIONS = listOf(
             ComponentIndexType.LEFT_OR_MAIN,
@@ -90,6 +113,35 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
     private val downloadBaseDir: File
         get() = externalCacheDir ?: cacheDir
 
+    /** 上一次渲染的选中文件序号；切换文件时用于停掉仍在播的上一个视频。 */
+    private var lastRenderedFileIndex: Int? = null
+
+    /** onPause 时记录的播放位置，onResume 时恢复（不自动续播）。 */
+    private var pausedPlaybackPositionMs = 0
+
+    /** SeekBar 拖动期间暂停进度刷新，避免 ticker 与用户拖动互相覆盖。 */
+    private var isSeekBarDragging = false
+
+    /** 当前选中文件是否属于视频类——决定 overlay 是否参与显示。 */
+    private var isOverlayApplicable = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** 播放中 overlay 的自动淡出任务。 */
+    private val overlayAutoHideRunnable = Runnable {
+        if (binding.vvLocalVideo.isPlaying) {
+            binding.ivPlayOverlay.isVisible = false
+        }
+    }
+
+    /** 播放进度刷新任务：自我续期，必须在停播与生命周期回调中 removeCallbacks。 */
+    private val progressTickRunnable = object : Runnable {
+        override fun run() {
+            syncPlaybackProgress()
+            mainHandler.postDelayed(this, PROGRESS_TICK_INTERVAL_MS)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMediaTaskDemoBinding.inflate(layoutInflater)
@@ -98,6 +150,7 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
         setupSpinners()
         setupGrid()
         setupActions()
+        setupLocalVideoPlayer()
         setupObservers()
 
         // 物理返回键：详情页打开时先回列表，列表页时才退出。
@@ -108,7 +161,29 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
         binding.btnVideoDisabled.alpha = 0.5f
     }
 
+    override fun onPause() {
+        if (binding.vvLocalVideo.isVisible && binding.vvLocalVideo.isPlaying) {
+            pausedPlaybackPositionMs = binding.vvLocalVideo.currentPosition
+            pauseLocalVideo()
+        }
+        // 页面不可见时不应再有任何定时回调在跑。
+        stopProgressTicker()
+        mainHandler.removeCallbacks(overlayAutoHideRunnable)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 只恢复进度，不自动续播：由用户显式决定是否继续。
+        if (binding.vvLocalVideo.isVisible && pausedPlaybackPositionMs > 0) {
+            binding.vvLocalVideo.seekTo(pausedPlaybackPositionMs)
+            syncPlaybackProgress()
+        }
+    }
+
     override fun onDestroy() {
+        stopLocalVideo()
+        mainHandler.removeCallbacksAndMessages(null)
         viewModel.releasePageResources()
         super.onDestroy()
     }
@@ -173,6 +248,8 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
             viewModel.setSelectionMode(viewModel.uiState.value?.selectionMode != true)
         }
         binding.btnDownloadSelected.setOnClickListener {
+            // 下载会 truncate 同名本地文件，必须先停掉可能正在播放的同一个文件。
+            stopLocalVideo()
             viewModel.downloadSelectedFiles(downloadBaseDir)
         }
 
@@ -182,7 +259,11 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
         binding.btnFormatStorage.setOnClickListener { confirmFormatStorage() }
 
         binding.btnPullPreview.setOnClickListener { viewModel.pullPreview() }
-        binding.btnDownloadFile.setOnClickListener { viewModel.downloadSelectedFile(downloadBaseDir) }
+        binding.btnDownloadFile.setOnClickListener {
+            // 下载会 truncate 同名本地文件，必须先停掉可能正在播放的同一个文件。
+            stopLocalVideo()
+            viewModel.downloadSelectedFile(downloadBaseDir)
+        }
         binding.btnCancelDownload.setOnClickListener { viewModel.cancelDownload() }
 
         binding.btnPullXmp.setOnClickListener { viewModel.pullXmpFileData() }
@@ -194,6 +275,7 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
 
     /** 关闭详情面板并清空选中，回到列表。 */
     private fun closeDetail() {
+        stopLocalVideo()
         binding.layoutDetailContainer.isVisible = false
         viewModel.clearSelection()
     }
@@ -291,6 +373,12 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
     }
 
     private fun renderDetail(state: MediaTaskUiState) {
+        // 切换选中文件时停掉仍在播的上一个视频，避免画面与元数据对不上。
+        if (state.selectedFileIndex != lastRenderedFileIndex) {
+            lastRenderedFileIndex = state.selectedFileIndex
+            stopLocalVideo()
+        }
+
         val file = state.selectedFile
         binding.tvFileMetadata.text = if (file == null) {
             getString(R.string.media_select_hint)
@@ -312,33 +400,27 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
             }
         }
 
-        binding.progressPreview.isVisible = state.previewState == DetailUiState.LOADING
-        binding.ivPreview.isVisible = state.previewBitmap != null
+        // 视频播放中时，预览图与其状态文案必须让位，三者共用同一块 240dp 区域。
+        val isLocalVideoVisible = binding.vvLocalVideo.isVisible
+        binding.progressPreview.isVisible = !isLocalVideoVisible && state.previewState == DetailUiState.LOADING
+        binding.ivPreview.isVisible = !isLocalVideoVisible && state.previewBitmap != null
         state.previewBitmap?.let { binding.ivPreview.setImageBitmap(it) }
         binding.tvPreviewState.text = when {
+            isLocalVideoVisible -> ""
             state.previewIsThumbnail && state.previewState != DetailUiState.LOADING -> ""
             state.previewState == DetailUiState.LOADING -> getString(R.string.media_loading)
             state.previewState == DetailUiState.ERROR -> getString(R.string.media_load_failed)
             else -> ""
         }
+        renderOverlay(file)
 
-        binding.progressDownload.isIndeterminate =
-            state.downloadState == DownloadUiState.RUNNING && state.isDownloadIndeterminate
         binding.progressDownload.progress = state.downloadProgress
         binding.tvDownloadProgress.text = when (state.downloadState) {
-            DownloadUiState.RUNNING -> if (state.isDownloadIndeterminate) {
-                getString(
-                    R.string.media_download_received_speed,
-                    formatFileSize(state.downloadReceivedBytes),
-                    formatFileSize(state.downloadSpeedBytesPerSecond)
-                )
-            } else {
-                getString(
-                    R.string.media_download_progress_speed,
-                    state.downloadProgress,
-                    formatFileSize(state.downloadSpeedBytesPerSecond)
-                )
-            }
+            DownloadUiState.RUNNING -> getString(
+                R.string.media_download_progress_speed,
+                state.downloadProgress,
+                formatFileSize(state.downloadSpeedBytesPerSecond)
+            )
             DownloadUiState.SUCCEEDED -> getString(R.string.media_download_completed)
             DownloadUiState.FAILED -> getString(R.string.media_download_failed)
             DownloadUiState.CANCELLED -> getString(R.string.media_download_cancelled)
@@ -407,6 +489,222 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
         view.alpha = if (enabled) 1f else 0.5f
     }
 
+    // ---------------------------------------------------------------- 本地视频播放
+
+    private fun setupLocalVideoPlayer() {
+        // 点画面唤回 overlay：监听必须挂在外层 FrameLayout。
+        // VideoView.onTouchEvent 在无 MediaController 时 return false 且不调 super，
+        // 给 VideoView 自身设 OnClickListener 不会触发，事件会冒泡到这里。
+        binding.layoutVideoStage.setOnClickListener { revealOverlay() }
+        binding.ivPlayOverlay.setOnClickListener { toggleLocalVideo() }
+
+        binding.vvLocalVideo.setOnPreparedListener { player ->
+            val durationMs = player.duration
+            binding.sbVideoProgress.max = durationMs.coerceAtLeast(0)
+            binding.tvVideoDuration.text = formatPlaybackTime(durationMs)
+        }
+        binding.vvLocalVideo.setOnCompletionListener {
+            // 播完停在末帧，overlay 复位成「播放」并常驻，便于重播。
+            stopProgressTicker()
+            mainHandler.removeCallbacks(overlayAutoHideRunnable)
+            syncPlaybackProgress()
+            showOverlayIcon(isPlaying = false)
+            if (isOverlayApplicable) {
+                binding.ivPlayOverlay.isVisible = true
+            }
+        }
+        binding.vvLocalVideo.setOnErrorListener { _, what, extra ->
+            // 遥控器硬解能力有限，4K/高码率 H.265 原片大概率解不动。
+            // 返回 true 吞掉系统错误弹窗，改用能说明原因的 Toast。
+            Log.w(TAG, "local video play error, what=$what extra=$extra")
+            toast(R.string.media_local_video_play_failed)
+            stopLocalVideo()
+            true
+        }
+
+        binding.sbVideoProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    binding.tvVideoPosition.text = formatPlaybackTime(progress)
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) {
+                // 拖动期间停掉 ticker，否则每 500ms 的回写会把拖动位置顶回去。
+                isSeekBarDragging = true
+                stopProgressTicker()
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                isSeekBarDragging = false
+                binding.vvLocalVideo.seekTo(seekBar.progress)
+                if (binding.vvLocalVideo.isPlaying) {
+                    startProgressTicker()
+                }
+            }
+        })
+    }
+
+    /** overlay 点击入口：未播放则起播，播放中则暂停。 */
+    private fun toggleLocalVideo() {
+        if (binding.vvLocalVideo.isVisible && binding.vvLocalVideo.isPlaying) {
+            pauseLocalVideo()
+        } else {
+            playLocalVideo()
+        }
+    }
+
+    /**
+     * 播放当前选中文件对应的本地视频（暂停态则继续播）。
+     *
+     * 不可播放时按具体原因提示，便于开发者判断是「类型不支持」还是「没下载完整」。
+     */
+    private fun playLocalVideo() {
+        val file = viewModel.uiState.value?.selectedFile
+        if (file == null) {
+            toast(R.string.media_select_hint)
+            return
+        }
+        if (file.fileType !in LOCALLY_PLAYABLE_TYPES) {
+            toast(R.string.media_local_video_unsupported_type)
+            return
+        }
+        val localFile = playableLocalFileOf(file)
+        if (localFile == null) {
+            toast(R.string.media_local_video_not_downloaded)
+            return
+        }
+
+        if (binding.vvLocalVideo.isVisible) {
+            // 已加载过，处于暂停/播完状态，直接续播，不重新 setVideoURI。
+            binding.vvLocalVideo.start()
+        } else {
+            pausedPlaybackPositionMs = 0
+            binding.ivPreview.isVisible = false
+            binding.progressPreview.isVisible = false
+            binding.tvPreviewState.text = ""
+            binding.vvLocalVideo.isVisible = true
+            binding.layoutVideoControls.isVisible = true
+            binding.sbVideoProgress.progress = 0
+            binding.tvVideoPosition.text = formatPlaybackTime(0)
+            // app-specific 目录由本进程自读，不需要 FileProvider。
+            binding.vvLocalVideo.setVideoURI(Uri.fromFile(localFile))
+            binding.vvLocalVideo.start()
+        }
+
+        binding.ivPlayOverlay.isVisible = true
+        showOverlayIcon(isPlaying = true)
+        startProgressTicker()
+        // 业内惯例：播放中 overlay 自动淡出，避免长期遮挡画面。
+        scheduleOverlayAutoHide()
+    }
+
+    /** 暂停播放；暂停态 overlay 常驻，保证有明显的恢复入口。 */
+    private fun pauseLocalVideo() {
+        binding.vvLocalVideo.pause()
+        stopProgressTicker()
+        syncPlaybackProgress()
+        showOverlayIcon(isPlaying = false)
+        mainHandler.removeCallbacks(overlayAutoHideRunnable)
+        binding.ivPlayOverlay.isVisible = true
+    }
+
+    /** 停止播放并把 240dp 区域交还给预览图。 */
+    private fun stopLocalVideo() {
+        pausedPlaybackPositionMs = 0
+        isSeekBarDragging = false
+        stopProgressTicker()
+        mainHandler.removeCallbacks(overlayAutoHideRunnable)
+        if (!binding.vvLocalVideo.isVisible) {
+            return
+        }
+        binding.vvLocalVideo.stopPlayback()
+        binding.vvLocalVideo.isVisible = false
+        binding.layoutVideoControls.isVisible = false
+        binding.sbVideoProgress.progress = 0
+        binding.tvVideoPosition.text = formatPlaybackTime(0)
+        binding.tvVideoDuration.text = formatPlaybackTime(0)
+        binding.ivPreview.isVisible = viewModel.uiState.value?.previewBitmap != null
+        showOverlayIcon(isPlaying = false)
+    }
+
+    /** 同步 overlay 的图标与无障碍描述，避免四处各写一遍。 */
+    private fun showOverlayIcon(isPlaying: Boolean) {
+        binding.ivPlayOverlay.setImageResource(
+            if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
+        )
+        binding.ivPlayOverlay.contentDescription = getString(
+            if (isPlaying) R.string.media_pause_local_video else R.string.media_play_local_video
+        )
+    }
+
+    /** 点击画面时把已淡出的 overlay 唤回，并重新计时淡出。 */
+    private fun revealOverlay() {
+        if (!isOverlayApplicable) {
+            return
+        }
+        binding.ivPlayOverlay.isVisible = true
+        if (binding.vvLocalVideo.isPlaying) {
+            scheduleOverlayAutoHide()
+        }
+    }
+
+    private fun scheduleOverlayAutoHide() {
+        mainHandler.removeCallbacks(overlayAutoHideRunnable)
+        mainHandler.postDelayed(overlayAutoHideRunnable, OVERLAY_AUTO_HIDE_DELAY_MS)
+    }
+
+    private fun startProgressTicker() {
+        mainHandler.removeCallbacks(progressTickRunnable)
+        mainHandler.post(progressTickRunnable)
+    }
+
+    private fun stopProgressTicker() {
+        mainHandler.removeCallbacks(progressTickRunnable)
+    }
+
+    /** 把播放器当前位置同步到 SeekBar 与时间文本。 */
+    private fun syncPlaybackProgress() {
+        if (isSeekBarDragging || !binding.vvLocalVideo.isVisible) {
+            return
+        }
+        val positionMs = binding.vvLocalVideo.currentPosition
+        binding.sbVideoProgress.progress = positionMs.coerceAtLeast(0)
+        binding.tvVideoPosition.text = formatPlaybackTime(positionMs)
+    }
+
+    /**
+     * 渲染播放叠加按钮的三态：非视频不出现、视频但播不了置灰、可播则点亮。
+     *
+     * 置灰态仍保留点击能力，点击时说明「为什么不能播」——Sample 的教学价值大于严格禁用。
+     */
+    private fun renderOverlay(file: MediaFile?) {
+        isOverlayApplicable = file != null && file.fileType in VIDEO_FILE_TYPES
+        if (!isOverlayApplicable) {
+            mainHandler.removeCallbacks(overlayAutoHideRunnable)
+            binding.ivPlayOverlay.isVisible = false
+            return
+        }
+        // 播放中时由自动淡出逻辑掌控可见性，这里不强行拉回。
+        if (!binding.vvLocalVideo.isPlaying) {
+            binding.ivPlayOverlay.isVisible = true
+        }
+        binding.ivPlayOverlay.alpha = if (playableLocalFileOf(file) == null) 0.4f else 1f
+    }
+
+    /**
+     * 返回可本地播放的文件：容器类型受支持，且已**完整**下载。
+     *
+     * 长度校验不可省略：MP4 的 moov atom 通常位于文件尾部，残缺文件不是「播一半」，
+     * 而是根本无法解析，直接播放只会得到一个没有信息量的失败。
+     */
+    private fun playableLocalFileOf(file: MediaFile?): File? {
+        if (file == null || file.fileType !in LOCALLY_PLAYABLE_TYPES || file.fileSize <= 0) {
+            return null
+        }
+        return localFileOf(file)?.takeIf { it.length() == file.fileSize }
+    }
+
     /**
      * 返回本地已下载的同名文件（不存在则为 null）。
      *
@@ -417,7 +715,11 @@ class MediaTaskDemoActivity : BaseDemoActivity() {
         if (safeName.isBlank()) {
             return null
         }
-        return File(File(downloadBaseDir, "media-task"), safeName).takeIf { it.isFile }
+        return File(File(downloadBaseDir, MediaDownloadSession.DOWNLOAD_DIR_NAME), safeName).takeIf { it.isFile }
+    }
+
+    private fun toast(resId: Int) {
+        Toast.makeText(this, resId, Toast.LENGTH_SHORT).show()
     }
 
     // ---------------------------------------------------------------- 弹窗

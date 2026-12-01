@@ -354,12 +354,20 @@
                     android:textColor="@color/card_title_text"
                     android:textSize="12sp" />
 
-                <!-- 预览图 -->
+                <!--
+                  预览图 / 本地视频播放（两者互斥显示，共用同一块 240dp 区域）。
+                  FrameLayout 自身 clickable：VideoView.onTouchEvent 在无 MediaController 时
+                  直接 return false 且不调 super，给它设 OnClickListener 不会生效，
+                  因此「点画面唤回 overlay」的监听必须挂在这里，靠事件冒泡接收。
+                -->
                 <FrameLayout
+                    android:id="@+id/layout_video_stage"
                     android:layout_width="match_parent"
                     android:layout_height="240dp"
                     android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_card_thumb_placeholder">
+                    android:background="@drawable/bg_card_thumb_placeholder"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         android:id="@+id/iv_preview"
@@ -367,6 +375,13 @@
                         android:layout_height="match_parent"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter" />
+
+                    <VideoView
+                        android:id="@+id/vv_local_video"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="center"
+                        android:visibility="gone" />
 
                     <ProgressBar
                         android:id="@+id/progress_preview"
@@ -382,7 +397,59 @@
                         android:gravity="center"
                         android:textColor="@color/hint_text"
                         android:textSize="12sp" />
+
+                    <!-- 播放/暂停叠加按钮：仅视频类文件出现，放在最后保证绘制在最上层 -->
+                    <ImageView
+                        android:id="@+id/iv_play_overlay"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_video_overlay_scrim"
+                        android:contentDescription="@string/media_play_local_video"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_media_play"
+                        android:visibility="gone" />
                 </FrameLayout>
+
+                <!--
+                  内联播放控制条：与视频区同为 match_parent，宽度天然一致。
+                  不用 MediaController —— 它是 WindowManager 管理的悬浮窗，无法约束到视频宽度。
+                -->
+                <LinearLayout
+                    android:id="@+id/layout_video_controls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tv_video_position"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="40dp"
+                        android:text="@string/media_video_time_zero"
+                        android:textColor="@color/card_desc_text"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/sb_video_progress"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:max="0" />
+
+                    <TextView
+                        android:id="@+id/tv_video_duration"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:minWidth="40dp"
+                        android:text="@string/media_video_time_zero"
+                        android:textColor="@color/card_desc_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/btn_pull_preview"

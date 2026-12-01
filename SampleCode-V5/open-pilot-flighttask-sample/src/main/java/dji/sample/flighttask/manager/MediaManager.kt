@@ -48,6 +48,7 @@ import java.security.MessageDigest
 import java.util.Calendar
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object MediaManager {
     private val mutableLocalAssets = MutableLiveData<List<Asset>>(emptyList())
@@ -93,6 +94,13 @@ object MediaManager {
     private var operationId = 0L
     private var folderConfiguredJobId: String? = null
     private var transferOwnershipAcquired = false
+
+    /** 启动前媒体准备的占用门：同一时刻只允许一个采集会话，含其清理阶段。 */
+    private val boundaryCaptureGate = AtomicBoolean(false)
+
+    /** 在途的启动前采集会话；断连与释放据此使其失效。 */
+    @Volatile
+    private var boundaryCapture: MediaBoundaryCapture? = null
 
     fun init(context: Context) {
         release()
@@ -142,10 +150,24 @@ object MediaManager {
         }
     }
 
+    /**
+     * 建立本工单的相机目录并采集照片起始边界。
+     *
+     * 设计意图：这是「执行航线」的启动门禁——只有目录设置成功、媒体列表采集成功且相机已
+     * 退出回放之后才提交起始边界；任一步失败都不提交，调用方不得继续启动航线。采集期间
+     * 占用 [boundaryCaptureGate]，重复调用直接失败，不并发建立第二个媒体会话。
+     */
     fun prepareJobFolder(jobId: String, callback: ResultCallback<Unit>) {
         checkInitialized()
         if (folderConfiguredJobId == jobId && executionWindows[jobId] != null) {
             succeed(callback, Unit)
+            return
+        }
+        if (!boundaryCaptureGate.compareAndSet(false, true)) {
+            fail(
+                callback,
+                MediaBoundaryFailure(MediaBoundaryFailureCategory.PREREQUISITE, "媒体准备或清理仍在进行"),
+            )
             return
         }
         val settings = CustomExpandNameSettings(
@@ -155,16 +177,18 @@ object MediaManager {
             1,
             true,
         )
-        KeyManager.getInstance().setValue(folderNameKey, settings, object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() {
-                folderConfiguredJobId = jobId
-                captureStartBoundary(jobId, callback)
-            }
+        captureStartBoundary(jobId, settings, callback)
+    }
 
-            override fun onFailure(error: IDJIError) {
-                fail(callback, sdkError(error))
-            }
-        })
+    /**
+     * 使在途的启动前媒体准备失效（断连、任务切换、管理器释放）。
+     *
+     * 收敛后仍会完成退出回放与解订阅；迟到回调不得提交起始边界，也不得启动航线。
+     */
+    fun cancelBoundaryCapture() {
+        boundaryCapture?.cancel(
+            MediaBoundaryFailure(MediaBoundaryFailureCategory.CANCELLED, "媒体准备已取消"),
+        )
     }
 
     fun markJobFinished(jobId: String) {
@@ -188,6 +212,25 @@ object MediaManager {
             } else {
                 scanManifest(jobId, previousKeys = emptySet(), stableScans = 0, attempt = 0, callback = callback)
             }
+        }
+    }
+
+    /**
+     * 清单冻结后查询本工单的照片同步进度：总数（清单内引用数）与已下载数。
+     *
+     * 设计意图：完成判据统一为「已同步数 == 总数」，0 张时 0 == 0 自然成立，无需特判；
+     * 全部已下载时不必再申请传输权限、拉取相机列表。读取不到执行器时按「未同步完」回调，走原拉取流程。
+     */
+    fun photoSyncCounts(jobId: String, callback: (total: Int, downloaded: Int) -> Unit) {
+        if (executor == null) {
+            mainHandler.post { callback(1, 0) }
+            return
+        }
+        submit {
+            val refs = references[jobId].orEmpty()
+            val total = refs.size
+            val downloaded = refs.count(::isDownloaded)
+            mainHandler.post { callback(total, downloaded) }
         }
     }
 
@@ -245,7 +288,9 @@ object MediaManager {
         return deleted
     }
 
+    /** 释放管理器；先废止在途的启动前采集，再停止下载与清空内存状态。 */
     fun release() {
+        cancelBoundaryCapture()
         endJob()
         operationId++
         cancelActiveDownload()
@@ -286,7 +331,10 @@ object MediaManager {
             createdAt = info.createTime?.toString().orEmpty(),
         )
         val jobReferences = references.getOrPut(jobId) { mutableListOf() }
-        if (jobReferences.none { it.fileIndex == reference.fileIndex && it.directoryIndex == reference.directoryIndex }) {
+        if (jobReferences.none {
+                it.fileIndex == reference.fileIndex && it.directoryIndex == reference.directoryIndex
+            }
+        ) {
             jobReferences += reference
             downloadStateMap["${reference.directoryIndex}-${reference.fileIndex}"] = MediaDownloadState(
                 assetId = "${reference.directoryIndex}-${reference.fileIndex}",
@@ -322,7 +370,11 @@ object MediaManager {
                     logFileList("download", jobId, files)
                     val matching = matchingFiles(jobId, files)
                     enrichReferences(jobId, matching)
-                    Log.i(TAG, "download match job=$jobId references=${references[jobId].orEmpty().map(::referenceKey)} matching=${matching.map { "${it.dirIndex}-${it.fileIndex}" }}")
+                    Log.i(
+                        TAG,
+                        "download match job=$jobId references=${references[jobId].orEmpty().map(::referenceKey)} " +
+                            "matching=${matching.map { "${it.dirIndex}-${it.fileIndex}" }}",
+                    )
                     if (matching.isEmpty() && hasPendingReferences(jobId)) {
                         handleAttemptFailure(
                             jobId,
@@ -341,29 +393,113 @@ object MediaManager {
                 }
 
                 override fun onFailure(error: IDJIError) = submit {
-                    handleAttemptFailure(jobId, id, playbackEnabled, allowPlayback, callback, downloaded, sdkError(error))
+                    handleAttemptFailure(
+                        jobId, id, playbackEnabled, allowPlayback, callback, downloaded, sdkError(error),
+                    )
                 }
             },
         )
     }
 
-    private fun captureStartBoundary(jobId: String, callback: ResultCallback<Unit>) {
-        val manager = sdkManager ?: return fail(callback, IllegalStateException("MediaManager is not initialized"))
-        manager.pullMediaFileListFromCamera(allPhotosParam(), object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() = submit {
-                val files = manager.mediaFileListData?.data.orEmpty()
-                logFileList("start-boundary", jobId, files)
-                executionWindows[jobId] = ExecutionWindow(
-                    startTime = System.currentTimeMillis(),
-                    startCursor = files.maxOfOrNull(MediaFile::getFileIndex) ?: 0,
-                    directoryIndex = jobDirectoryIndexes[jobId],
-                )
-                persistAssets()
-                succeed(callback, Unit)
-            }
+    /**
+     * 按媒体管理生命周期采集起始边界：前置检查 → 配置工单相机目录 → 进入媒体管理模式 →
+     * 拉取照片列表 → 退出媒体管理模式，全部成功后才提交。
+     *
+     * [MediaBoundaryCapture] 负责调用顺序与清理漏斗；本方法只负责接线、把目录设置作为有序步骤
+     * 交给采集序列（前置检查未通过时不会去设置相机目录），以及成功后的起始边界提交。
+     */
+    private fun captureStartBoundary(
+        jobId: String,
+        settings: CustomExpandNameSettings,
+        callback: ResultCallback<Unit>,
+    ) {
+        val media = sdkManager
+        if (media == null) {
+            boundaryCaptureGate.set(false)
+            fail(callback, IllegalStateException("MediaManager is not initialized"))
+            return
+        }
+        val capture = MediaBoundaryCapture(
+            mediaManager = media,
+            keyManager = KeyManager.getInstance(),
+            cameraStreamManager = MediaDataCenter.getInstance().cameraStreamManager,
+            cameraIndex = ComponentIndexType.LEFT_OR_MAIN,
+        )
+        boundaryCapture = capture
+        capture.start(
+            configureFolder = { done ->
+                KeyManager.getInstance().setValue(
+                    folderNameKey,
+                    settings,
+                    object : CommonCallbacks.CompletionCallback {
+                        override fun onSuccess() {
+                            folderConfiguredJobId = jobId
+                            done(Result.success(Unit))
+                        }
 
-            override fun onFailure(error: IDJIError) = fail(callback, sdkError(error))
-        })
+                        override fun onFailure(error: IDJIError) {
+                            done(Result.failure(sdkError(error)))
+                        }
+                    },
+                )
+            },
+            callback = { result ->
+                boundaryCapture = null
+                val indices = result.getOrNull()
+                if (indices == null) {
+                    boundaryCaptureGate.set(false)
+                    fail(callback, result.exceptionOrNull() ?: IllegalStateException("媒体准备失败"))
+                    return@start
+                }
+                Log.i(TAG, "start-boundary list job=$jobId count=${indices.size}")
+                commitStartBoundary(
+                    jobId,
+                    indices.maxOrNull() ?: 0,
+                    object : ResultCallback<Unit> {
+                        override fun onSuccess(data: Unit) {
+                            boundaryCaptureGate.set(false)
+                            callback.onSuccess(data)
+                        }
+
+                        override fun onFailure(error: Throwable) {
+                            boundaryCaptureGate.set(false)
+                            callback.onFailure(error)
+                        }
+                    },
+                )
+            },
+        )
+    }
+
+    /**
+     * 原子提交照片起始边界：先写内存窗口再持久化，持久化失败时回滚到提交前状态。
+     * 失败保留原始 `Throwable` 为 cause，分类为 [MediaBoundaryFailureCategory.PERSISTENCE]。
+     */
+    private fun commitStartBoundary(jobId: String, startCursor: Int, callback: ResultCallback<Unit>) {
+        submit {
+            val previous = executionWindows[jobId]
+            executionWindows[jobId] = ExecutionWindow(
+                startTime = System.currentTimeMillis(),
+                startCursor = startCursor,
+                directoryIndex = jobDirectoryIndexes[jobId],
+            )
+            try {
+                persistAssets()
+                Log.i(TAG, "media-prepare: boundary committed job=$jobId startCursor=$startCursor")
+                succeed(callback, Unit)
+            } catch (error: Throwable) {
+                if (previous == null) {
+                    executionWindows.remove(jobId)
+                } else {
+                    executionWindows[jobId] = previous
+                }
+                Log.w(TAG, "media-prepare: boundary commit failed job=$jobId error=$error")
+                fail(
+                    callback,
+                    MediaBoundaryFailure(MediaBoundaryFailureCategory.PERSISTENCE, "起始边界持久化失败", error),
+                )
+            }
+        }
     }
 
     private fun scanManifest(
@@ -376,11 +512,18 @@ object MediaManager {
         val manager = sdkManager ?: return fail(callback, IllegalStateException("MediaManager is not initialized"))
         manager.pullMediaFileListFromCamera(allPhotosParam(), object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() = submit {
-                val window = executionWindows[jobId] ?: return@submit fail(callback, IllegalStateException("Missing execution window"))
+                val window = executionWindows[jobId] ?: return@submit fail(
+                    callback, IllegalStateException("Missing execution window"),
+                )
                 val files = manager.mediaFileListData?.data.orEmpty()
                 logFileList("manifest-$attempt", jobId, files)
                 val candidates = files.filter { isWindowCandidate(it, window) }
-                Log.i(TAG, "manifest candidates job=$jobId start=${window.startCursor} time=${window.startTime}..${window.endTime} dir=${window.directoryIndex} keys=${candidates.map { "${it.dirIndex}-${it.fileIndex}" }}")
+                Log.i(
+                    TAG,
+                    "manifest candidates job=$jobId start=${window.startCursor} " +
+                        "time=${window.startTime}..${window.endTime} dir=${window.directoryIndex} " +
+                        "keys=${candidates.map { "${it.dirIndex}-${it.fileIndex}" }}",
+                )
                 val jobReferences = references.getOrPut(jobId) { mutableListOf() }
                 candidates.forEach { file ->
                     val existing = jobReferences.indexOfFirst {
@@ -400,7 +543,8 @@ object MediaManager {
                 val nextStable = if (keys == previousKeys) stableScans + 1 else 0
                 val finished = nextStable >= REQUIRED_STABLE_SCANS || attempt + 1 >= MAX_MANIFEST_SCANS
                 executionWindows[jobId] = window.copy(
-                    endCursor = keys.mapNotNull { key -> key.substringAfter('-').toIntOrNull() }.maxOrNull() ?: window.startCursor,
+                    endCursor = keys.mapNotNull { key -> key.substringAfter('-').toIntOrNull() }
+                        .maxOrNull() ?: window.startCursor,
                     frozen = finished,
                 )
                 if (finished) {
@@ -424,7 +568,22 @@ object MediaManager {
                 }
             }
 
-            override fun onFailure(error: IDJIError) = fail(callback, sdkError(error))
+            override fun onFailure(error: IDJIError) = submit {
+                // 相机列表拉取失败（如 SDK retCode -3）且飞行中未记录到任何照片：照片总数为 0，
+                // 无可同步内容，按 0 张冻结清单，让「已同步数 == 总数」统一判定为完成；
+                // 已有照片引用时仍视为失败，保留重试，避免漏传。
+                val window = executionWindows[jobId]
+                if (window != null && references[jobId].orEmpty().isEmpty()) {
+                    Log.w(TAG, "manifest list unavailable job=$jobId error=$error, no photo recorded, treat as 0 photos")
+                    executionWindows[jobId] = window.copy(frozen = true)
+                    resetJobFolder(jobId)
+                    persistAssets()
+                    publishLocalState()
+                    succeed(callback, Unit)
+                } else {
+                    fail(callback, sdkError(error))
+                }
+            }
         })
     }
 
@@ -619,7 +778,11 @@ object MediaManager {
         output.seek(offset)
         activeDownload = ActiveDownload(mediaFile, output, assetId, jobId)
         updateDownloadState(assetId, jobId, MediaDownloadStatus.DOWNLOADING, 0)
-        Log.i(TAG, "original request job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} name=${mediaFile.fileName} size=${mediaFile.fileSize} offset=$offset")
+        Log.i(
+            TAG,
+            "original request job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} " +
+                "name=${mediaFile.fileName} size=${mediaFile.fileSize} offset=$offset",
+        )
         mediaFile.pullOriginalMediaFileFromCamera(offset, object : MediaFileDownloadListener {
             override fun onStart() {
                 Log.i(TAG, "original start job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex}")
@@ -629,7 +792,11 @@ object MediaManager {
                 val downloaded = offset + current
                 val percent = if (fullSize > 0) ((downloaded * 100 / fullSize).coerceAtMost(100)).toInt() else 0
                 updateDownloadState(assetId, jobId, MediaDownloadStatus.DOWNLOADING, percent)
-                Log.i(TAG, "original progress job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} current=$current total=$total percent=$percent")
+                Log.i(
+                    TAG,
+                    "original progress job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} " +
+                        "current=$current total=$total percent=$percent",
+                )
             }
 
             override fun onRealtimeDataUpdate(data: ByteArray, position: Long) = submit {
@@ -680,7 +847,11 @@ object MediaManager {
                     persistAssets()
                     publishLocalState()
                     callback.onSuccess(asset)
-                    Log.i(TAG, "original finish job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} bytes=${target.length()}")
+                    Log.i(
+                        TAG,
+                        "original finish job=$jobId key=${mediaFile.dirIndex}-${mediaFile.fileIndex} " +
+                            "bytes=${target.length()}",
+                    )
                 } catch (error: Throwable) {
                     activeDownload = null
                     runCatching { active.output.close() }
@@ -748,7 +919,11 @@ object MediaManager {
             RCMode.CHANNEL_B -> MultiControlChannel.CHANNEL_B
             else -> MultiControlChannel.UNKNOWN
         }
-        val payloadIndex = if (ProductUtil.isM5Product()) ComponentIndexType.RIGHT else ComponentIndexType.LEFT_OR_MAIN
+        val payloadIndex = if (ProductUtil.isM5Product()) {
+            ComponentIndexType.RIGHT
+        } else {
+            ComponentIndexType.LEFT_OR_MAIN
+        }
         val message = MultiRCExclusiveTaskAuthOwnerMsg(owner, payloadIndex)
         KeyManager.getInstance().performAction(
             KeyTools.createKey(RemoteControllerKey.KeySetExclusiveTaskAuthOwner),
@@ -775,7 +950,11 @@ object MediaManager {
             return
         }
         transferOwnershipAcquired = false
-        val payloadIndex = if (ProductUtil.isM5Product()) ComponentIndexType.RIGHT else ComponentIndexType.LEFT_OR_MAIN
+        val payloadIndex = if (ProductUtil.isM5Product()) {
+            ComponentIndexType.RIGHT
+        } else {
+            ComponentIndexType.LEFT_OR_MAIN
+        }
         val message = MultiRCExclusiveTaskAuthOwnerMsg(MultiControlChannel.UNKNOWN, payloadIndex)
         KeyManager.getInstance().performAction(
             KeyTools.createKey(RemoteControllerKey.KeySetExclusiveTaskAuthOwner),
@@ -954,7 +1133,11 @@ object MediaManager {
         })
         mutableThumbnailPaths.postValue(allReferences.mapNotNull { reference ->
             val file = thumbnailFile(reference.jobId, reference.directoryIndex, reference.fileIndex)
-            if (file.isFile) mediaKey(reference.jobId, reference.directoryIndex, reference.fileIndex) to file.absolutePath else null
+            if (file.isFile) {
+                mediaKey(reference.jobId, reference.directoryIndex, reference.fileIndex) to file.absolutePath
+            } else {
+                null
+            }
         }.toMap())
         mutableDownloadStates.postValue(downloadStateMap.toMap())
         mutablePendingCount.postValue(references.values.sumOf { jobRefs ->

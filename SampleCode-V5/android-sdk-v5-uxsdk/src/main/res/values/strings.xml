@@ -1196,4 +1196,6 @@
     <string name="uxsdk_hdmi_system_setting_mode_camera">Vista de cámara limpia</string>
 
     <string name="uxsdk_assistant_video_empty_text">View after take off</string>
+    <string name="uxsdk_camera_stream_remote_unsupported">Not supported in remote mode</string>
+    <string name="uxsdk_camera_stream_surface_failed">Failed to bind the camera stream surface</string>
 </resources>

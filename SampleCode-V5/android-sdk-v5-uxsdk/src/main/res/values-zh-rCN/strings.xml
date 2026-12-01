@@ -1178,6 +1178,8 @@
     <string name="uxsdk_hdmi_system_setting_mode_camera">相机画面</string>
 
     <string name="uxsdk_assistant_video_empty_text">起飞后查看</string>
+    <string name="uxsdk_camera_stream_remote_unsupported">远程模式下不支持</string>
+    <string name="uxsdk_camera_stream_surface_failed">相机码流 Surface 绑定失败</string>
 </resources>
 
 

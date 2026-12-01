@@ -21,18 +21,18 @@
 ## 模块契约
 
 - `beginJob(jobId, onNewMedia)`：注册新媒体监听并关联工单。
-- `prepareJobFolder(jobId, callback)`：设置 `UTF8 + POSITION_END + forceCreateFolder` 的工单目录后缀。
+- `prepareJobFolder(jobId, callback)`：设置 `UTF8 + POSITION_END + forceCreateFolder` 的工单目录后缀，随后按媒体管理生命周期采集照片起始边界。
 - `downloadNewPhotos(jobId, allowPlayback, callback)`：下载尚未落盘的照片。
 - `endJob / cancelDownload / deleteLocal / release`。
 - `localAssets / mediaReferences / downloadStates / pendingCount`。
 
 ## 下载策略
 
-执行顺序为 `beginJob → prepareJobFolder → 记录 startTime/startCursor → 上传并启动航线`。航线结束立即记录 `endTime` 并重置相机目录；在时间窗和索引边界内连续扫描文件列表，连续两次无新增后冻结不可变照片清单。后续下载/上传/重试只处理清单，不吸收飞机执行其他工作产生的新照片。
+执行顺序为 `beginJob → prepareJobFolder → 进入媒体管理模式并拉取照片列表 → 记录 startTime/startCursor → 退出回放 → 上传并启动航线`。航线结束立即记录 `endTime` 并重置相机目录；在时间窗和索引边界内连续扫描文件列表，连续两次无新增后冻结不可变照片清单。后续下载/上传/重试只处理清单，不吸收飞机执行其他工作产生的新照片。
 
 任务照片筛选使用 `startCursor + startTime/endTime + dirIndex`；新媒体事件用于实时触发和补充候选，文件列表中的 `MediaFile` 是最终下载对象。公开 `IMediaManager` 不支持按文件夹拉取列表，因此先拉完整列表，再在客户端过滤。
 
-飞行中和航线结束后都不进入回放，直接拉文件列表；匹配冻结清单后先串行调用 `pullThumbnailFromCamera` 缓存缩略图，再串行调用 `pullOriginalMediaFileFromCamera` 拉原图，避免共享媒体队列互相抢占。相机忙时最多延迟重试 3 次。失败保留 pending，由用户“重新拉取”继续。原图先写 `.part`，校验大小和 MD5 后原子改名。
+飞行中与航线结束后的下载与扫描不进入回放，直接拉文件列表（仅启动前的边界采集例外：必须先 `enable` 进入媒体管理模式、采集后 `disable` 退出回放）；匹配冻结清单后先串行调用 `pullThumbnailFromCamera` 缓存缩略图，再串行调用 `pullOriginalMediaFileFromCamera` 拉原图，避免共享媒体队列互相抢占。相机忙时最多延迟重试 3 次。失败保留 pending，由用户“重新拉取”继续。原图先写 `.part`，校验大小和 MD5 后原子改名。
 
 缩略图缓存为 `flight-assets/<jobId>/.thumbs/<dirIndex>-<fileIndex>.jpg`，使用 `(jobId, dirIndex, fileIndex)` 关联冻结清单、缩略图、本地原图与上传状态；缩略图失败不阻断原图。
 
@@ -40,4 +40,4 @@
 
 ## 验收标准
 
-航线启动前目录设置成功；新媒体 Key 能关联当前 `(jobId, dirIndex)`；断点下载后生成完整 Asset；重启后从本地索引恢复照片与目录归属。
+航线启动前目录设置成功；采集起始边界前已确认进入媒体管理模式、边界记录后已确认退出回放；新媒体 Key 能关联当前 `(jobId, dirIndex)`；断点下载后生成完整 Asset；重启后从本地索引恢复照片与目录归属。

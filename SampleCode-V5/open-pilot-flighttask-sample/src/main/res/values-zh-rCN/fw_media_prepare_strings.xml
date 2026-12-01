@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动前媒体准备文案：与默认英文资源保持 key 一致，不可只写一种语言。 -->
+<resources>
+  <string name="fw_media_prepare_failed">相机媒体准备失败，未启动航线。请检查状态后重试。</string>
+  <string name="fw_wayline_start_failed">航线启动失败，请检查飞机状态后重试。</string>
+  <string name="fw_start_failed_home_point">飞机尚未记录返航点，请在开阔处等待定位后重试。</string>
+  <string name="fw_start_failed_gps">定位无效或 GPS 信号弱，请等待定位后重试。</string>
+  <string name="fw_start_failed_state">当前飞机或航线状态不允许启动，请确认没有任务在执行后重试。</string>
+  <string name="fw_start_failed_battery">电量不足，无法启动航线。</string>
+  <string name="fw_start_failed_limits">航线超出限高/限远限制或已被障碍停止，请调整航线后重试。</string>
+</resources>

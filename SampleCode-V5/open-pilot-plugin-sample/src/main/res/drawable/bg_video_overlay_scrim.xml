@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  播放/暂停图标的圆形底衬。
+  图标本身是白色，底衬用半透明黑保证在浅色占位背景与任意视频画面上都有足够对比度。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#66000000" />
+</shape>

@@ -34,6 +34,7 @@ import dji.v5.ux.util.ToastUtils
 
 class MSDKManagerVM : ViewModel() {
     companion object {
+        const val TAG = "MSDKManagerVM"
         const val ACTIVITY_ACTIVITY_BUTTON_BC = 0x380055FF
         const val TEXT_BG_COLOR = 0xCC303030.toInt()
 
@@ -132,6 +133,7 @@ class MSDKManagerVM : ViewModel() {
                     RemoteViewPageManager.getInstance().addActivityLifecycleListener(activityLifecycleListener)
                     Helper.pushSingleIconToRemote(MARKER_IMAGE_IC_NAV_LOGO, false)
                     addButtonJumpToMSDKManager()
+                    Log.i(TAG, "onRemoteServerStateUpdated")
 //                    initAutoSensing()
                 }
             }

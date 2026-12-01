@@ -21,7 +21,7 @@ class MediaDownloadSession private constructor(
     private val randomAccessFile: RandomAccessFile
 ) : Closeable {
 
-    private var isClosed = false
+    private var closed = false
 
     /**
      * 按到达顺序顺序写入数据块。
@@ -31,26 +31,31 @@ class MediaDownloadSession private constructor(
      */
     @Synchronized
     fun append(data: ByteArray) {
-        check(!isClosed) { "Download session is closed" }
         randomAccessFile.write(data)
     }
 
-    /** 判断当前落盘长度是否与远端声明的文件大小一致。 */
+    /** 判断当前落盘长度是否与远端声明的文件大小一致；会话已关闭时直接判定未完成。 */
     @Synchronized
-    fun isComplete(expectedSize: Long): Boolean =
-        !isClosed && expectedSize > 0 && randomAccessFile.length() == expectedSize
+    fun isComplete(expectedSize: Long): Boolean {
+        if (closed || expectedSize <= 0) {
+            return false
+        }
+        return randomAccessFile.length() == expectedSize
+    }
 
     @Synchronized
     override fun close() {
-        if (isClosed) {
+        if (closed) {
             return
         }
-        isClosed = true
+        closed = true
         randomAccessFile.close()
     }
 
     companion object {
-        private const val DOWNLOAD_DIR_NAME = "media-task"
+        /** 下载目录名。对外暴露，供调用方定位已下载文件，避免两处各写一份字面量。 */
+        const val DOWNLOAD_DIR_NAME = "media-task"
+
         private const val FALLBACK_FILE_NAME = "download_file"
 
         /**

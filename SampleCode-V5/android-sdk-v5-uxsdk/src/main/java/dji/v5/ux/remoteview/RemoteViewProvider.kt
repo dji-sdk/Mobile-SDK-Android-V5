@@ -1,6 +1,5 @@
 package dji.v5.ux.remoteview
 
-import android.text.Html
 import dji.open.pilot.base.ui.IRemoteViewOnClickListener
 import dji.open.pilot.base.ui.RemoteView
 import dji.open.pilot.base.ui.model.OperationResult
@@ -23,8 +22,6 @@ abstract class RemoteViewProvider protected constructor(protected val helper: Re
     open fun getId(): String = remoteView.id
 
     open fun setText(text: String) {
-        clearRichTextRegistration()
-        resIdMap.remove(RemoteViewProperty.TEXT)
         remoteView.text = text
         propertyMap[RemoteViewProperty.TEXT] = text
     }
@@ -97,13 +94,12 @@ abstract class RemoteViewProvider protected constructor(protected val helper: Re
      * @param resId    客户端 R.string.xxx 资源 ID
      */
     fun setResId(property: RemoteViewProperty, resId: Int) {
-        if (property == RemoteViewProperty.TEXT) clearRichTextRegistration()
         resIdMap[property] = resId
     }
 
     open fun setTextByResId(resId: Int) {
-        setText(RemoteLangUtils.getString(resId))
         resIdMap[RemoteViewProperty.TEXT] = resId
+        propertyMap[RemoteViewProperty.TEXT] = RemoteLangUtils.getString(resId)
     }
 
     open fun updateTextByResId() {
@@ -127,23 +123,23 @@ abstract class RemoteViewProvider protected constructor(protected val helper: Re
         richHtmlArgs = null
     }
 
-    fun hasResIds(): Boolean = resIdMap.isNotEmpty() || richHtmlResId != null
+    fun hasResIds(): Boolean = resIdMap.isNotEmpty()
 
     // ──────富文本 HTML 重建内核（仅 RemoteText / RemoteButton 暴露 public 入口）───────────────
-    // 5.20.1 旧协议不支持富文本属性，HTML 在本地转为纯文本，通过 TEXT 更新。
-    // public setRichText / setRichTextByResId 只在 RemoteText / RemoteButton 暴露。
+    // RICH_TEXT 属性协议上仅对 TEXT_VIEW / BUTTON 有效，故内核在基类共享、
+    // public setRichText / setRichTextByResId 只在这两个子类暴露。
+    // value 为一段 HTML 字符串，渲染端用 Html.fromHtml 解析。
 
     private var richHtmlResId: Int? = null
     private var richHtmlArgs: Array<out Any>? = null
 
     /**
-     * 将成品 HTML 降级为纯文本（文案已固定，不随语言切换刷新）。
+     * 直接写入成品 HTML 富文本（文案已固定，不随语言切换刷新）。
      */
     protected fun applyRichHtml(html: String) {
-        clearPlainTextRegistration()
         richHtmlResId = null
         richHtmlArgs = null
-        updateRichHtmlText(html)
+        propertyMap[RemoteViewProperty.RICH_TEXT] = html
     }
 
     /**
@@ -154,21 +150,9 @@ abstract class RemoteViewProvider protected constructor(protected val helper: Re
      * @param args      String.format 的动态参数（如颜色 "#RRGGBB"、数值），可为空
      */
     protected fun applyRichHtmlByResId(htmlResId: Int, args: Array<out Any>) {
-        clearPlainTextRegistration()
         richHtmlResId = htmlResId
         richHtmlArgs = args
-        updateRichHtmlText(formatRichHtml(htmlResId, args))
-    }
-
-    private fun clearRichTextRegistration() {
-        richHtmlResId = null
-        richHtmlArgs = null
-    }
-
-    private fun clearPlainTextRegistration() {
-        resIdMap.remove(RemoteViewProperty.TEXT)
-        propertyMap.remove(RemoteViewProperty.TEXT)
-        remoteView.text = ""
+        propertyMap[RemoteViewProperty.RICH_TEXT] = formatRichHtml(htmlResId, args)
     }
 
     private fun formatRichHtml(resId: Int, args: Array<out Any>): String {
@@ -176,19 +160,14 @@ abstract class RemoteViewProvider protected constructor(protected val helper: Re
         return if (args.isEmpty()) template else String.format(template, *args)
     }
 
-    private fun updateRichHtmlText(html: String) {
-        val text = Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString()
-        remoteView.text = text
-        propertyMap[RemoteViewProperty.TEXT] = text
-    }
-
     /**
-     * 若登记过富文本 resId，则用当前语言模板与登记参数重建纯文本 TEXT value。
+     * 若登记过富文本 resId，则用当前语言模板与登记参数重建 RICH_TEXT value。
      * @return 是否发生了重建（用于决定是否需要 syncToRemote）
      */
     private fun rebuildRichHtml(): Boolean {
         val resId = richHtmlResId ?: return false
-        updateRichHtmlText(formatRichHtml(resId, richHtmlArgs ?: emptyArray()))
+        propertyMap[RemoteViewProperty.RICH_TEXT] =
+            formatRichHtml(resId, richHtmlArgs ?: emptyArray())
         return true
     }
 }

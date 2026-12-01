@@ -79,8 +79,6 @@ data class MediaTaskUiState(
     val previewIsThumbnail: Boolean = false,
     val downloadState: DownloadUiState = DownloadUiState.IDLE,
     val downloadProgress: Int = 0,
-    val isDownloadIndeterminate: Boolean = false,
-    val downloadReceivedBytes: Long = 0L,
     val downloadSpeedBytesPerSecond: Long = 0L,
     val xmpFileState: DetailUiState = DetailUiState.IDLE,
     val xmpFileData: String? = null,

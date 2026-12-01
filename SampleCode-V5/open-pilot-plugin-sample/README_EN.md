@@ -16,23 +16,17 @@ The home page provides the following 11 sample entries:
 |---|---|---|
 | Custom UI components | Overlay layouts, text, buttons, input fields, images and lists on the Pilot UI, demonstrating property updates and interaction | `sampleitem/remoteviewpage/` |
 | AR projection | Point, line, polygon, circle and radar effects, demonstrating element upload, update, deletion and click callbacks | `sampleitem/armanager/` |
-| Map widgets | Marker and geometry widgets, batch widgets, layer management, map elements and state subscription | `sampleitem/mapmanager/` |
+| Map widgets | Map zoom, center, marker and geometry elements, layers and event subscription | `sampleitem/mapmanager/` |
 | Dialogs | Alert, confirm, prompt, single-choice and multi-choice dialogs, with user action callbacks | `sampleitem/dialogmanager/` |
 | Video-stream drawing | Overlay rectangles, polygons and text on the live video stream | `sampleitem/cameradrawing/` |
 | Page navigation | Jump to designated Pilot pages and plugin pages | `sampleitem/navigatemanager/` |
 | Waypoint task | Local KMZ file access, task control, resume-from-break and state subscription | `sampleitem/waypoint/` |
 | Key Manager | Read, set, listen to and invoke actions on Key values | `sampleitem/keymanager/` |
-| File transfer | Upload files to the plugin private directory or the Pilot log directory; the delete button is currently disabled | `sampleitem/filetransfer/` |
+| File transfer | Upload files to the plugin private directory or the Pilot log directory, as well as file query and deletion | `sampleitem/filetransfer/` |
 | MOP data pipeline | Pipeline connection, byte read/write and chunked large-data transfer | `sampleitem/pipeline/` |
-| Media file task | Browse camera media, preview, download original files, read XMP and parse thermal images | `sampleitem/mediatask/` |
+| Media file task | Browse camera media, preview, resumable download, XMP reading and thermal image parsing | `sampleitem/mediatask/` |
 
 The source directories in the table are relative to `src/main/java/com/dji/open/pilot/plugin/`. The home page also displays SDK registration, Pilot service connection and the acquired country code. Whether a specific capability is available depends on the aircraft, payload and Pilot version.
-
-The map samples currently hide the text annotation, scale-zoom and set-center entries; the left menu and floating window only provide map widget, batch widget, layer management and map element entries.
-
-DJI Pilot 5.20.1 base/client does not provide rich-text properties or APIs to control AR projection per video stream. HTML text in custom UI is parsed on the client and displayed as plain text; language refresh is still supported. The show/hide buttons on the AR projection switch page are disabled. The map status header only echoes the ready state and zoom value provided by the current protocol.
-
-The map element sample records the UUIDs of successfully created elements and restores them by query after re-entering. After a deletion receipt it re-queries with a delay to verify; targets not confirmed gone are kept for retry. An AR visibility receipt only means the request has been submitted; actual annotation refresh is implemented by Pilot. Historical elements whose UUIDs were not recorded cannot be claimed automatically.
 
 ## Project Information
 

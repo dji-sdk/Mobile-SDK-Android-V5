@@ -7,7 +7,7 @@ import dji.v5.ux.remoteview.RemoteLinearLayout
 
 /**
  * 地图控件（MapWidget）用例的悬浮窗绘制。
- * 四类图元（Marker / 线 / 面 / 圆）
+ * 四类图元（Marker / 线 / 面 / 圆）以及文字标注（Marker + textConfig）
  * 各自独立的「添加 / 删除」按钮，均以飞机当前位置为中心绘制。底部提供「查询」。
  */
 object MapWidgetDrawer {
@@ -19,6 +19,7 @@ object MapWidgetDrawer {
         onAddPolyline: () -> Unit, onRemovePolyline: () -> Unit,
         onAddPolygon: () -> Unit, onRemovePolygon: () -> Unit,
         onAddCircle: () -> Unit, onRemoveCircle: () -> Unit,
+        onAddMarkerText: () -> Unit, onRemoveMarkerText: () -> Unit,
         onQuery: () -> Unit
     ): String {
         val resultId = ctx.drawResultCard(container)
@@ -28,6 +29,7 @@ object MapWidgetDrawer {
             pairRow(ctx, card, R.string.map_btn_add_polyline, onAddPolyline, R.string.map_btn_remove_polyline, onRemovePolyline)
             pairRow(ctx, card, R.string.map_btn_add_polygon, onAddPolygon, R.string.map_btn_remove_polygon, onRemovePolygon)
             pairRow(ctx, card, R.string.map_btn_add_circle, onAddCircle, R.string.map_btn_remove_circle, onRemoveCircle)
+            pairRow(ctx, card, R.string.map_btn_add_marker_text, onAddMarkerText, R.string.map_btn_remove_marker_text, onRemoveMarkerText)
             card.addToRemote(ctx.primaryButton(R.string.map_btn_query_widgets, onQuery), ctx.marginParam(2))
         }
         return resultId

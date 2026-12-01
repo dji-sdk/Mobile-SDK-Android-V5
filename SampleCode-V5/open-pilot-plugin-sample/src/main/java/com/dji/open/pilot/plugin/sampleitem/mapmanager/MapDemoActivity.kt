@@ -11,7 +11,7 @@ import com.dji.open.pilot.plugin.sampleitem.mapmanager.adapter.MapMenuAdapter
 
 /**
  * 地图控件演示页。
- * 左侧菜单（控件 / 批量 / 图层 / 元素）+ 右侧预览图轮播 + 参考代码路径 + "查看效果"按钮。
+ * 左侧菜单（缩放级别 / 中心点模式）+ 右侧预览图轮播 + 参考代码路径 + "查看效果"按钮。
  * 地图状态监听（addMapStateListener/removeMapStateListener）常开，回调实时回显在悬浮窗结果卡片。
  */
 class MapDemoActivity : BaseDemoActivity() {
@@ -42,10 +42,6 @@ class MapDemoActivity : BaseDemoActivity() {
 
     private fun setupObservers() {
         viewModel.selectedType.observe(this) { type ->
-            if (type != null && type !in MapCaseType.VISIBLE_CASES) {
-                viewModel.selectedType.value = MapCaseType.WIDGET
-                return@observe
-            }
             if (type == null) {
                 binding.tvEmptyHint.visibility = View.VISIBLE
                 binding.layoutDetail.visibility = View.GONE

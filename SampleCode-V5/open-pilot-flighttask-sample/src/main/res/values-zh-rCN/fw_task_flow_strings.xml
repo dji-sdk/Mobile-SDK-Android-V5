@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 悬浮窗任务链与航线执行控制文案。同名 key 位于 values/fw_task_flow_strings.xml。 -->
+<resources>
+  <string name="fw_hint_launch">确认后上传航线并起飞</string>
+  <string name="fw_label_stage">阶段</string>
+  <string name="fw_label_task">任务</string>
+  <string name="fw_label_status">状态</string>
+  <string name="fw_chain_job_accept">工单接收</string>
+  <string name="fw_chain_flight_prepare">飞行准备</string>
+  <string name="fw_chain_wayline_execution">航线执行</string>
+  <string name="fw_chain_data_sync">数据同步</string>
+  <string name="fw_chain_complete">完成</string>
+  <string name="fw_chain_expand">展开全流程</string>
+  <string name="fw_chain_collapse">收起</string>
+  <string name="fw_chain_wayline_running">执行中</string>
+  <string name="fw_chain_wayline_paused">已暂停</string>
+  <string name="fw_chain_wayline_failed">失败</string>
+  <string name="fw_chain_wayline_cancelled">已取消</string>
+  <string name="fw_btn_pause_wayline">暂停</string>
+  <string name="fw_btn_resume_wayline">继续</string>
+  <string name="fw_btn_cancel_execution">取消</string>
+  <string name="fw_cancel_confirm_title">取消任务</string>
+  <string name="fw_cancel_confirm_message">将停止航线并结束当前任务，该操作不可恢复。</string>
+  <string name="fw_cancel_confirm_negative">返回</string>
+  <string name="fw_cancel_confirm_positive">停止并取消</string>
+  <string name="fw_cancel_dialog_unavailable_toast">当前无法弹出确认框，任务未取消</string>
+  <string name="fw_wayline_pause_failed_toast">暂停航线失败：%1$s</string>
+  <string name="fw_wayline_resume_failed_toast">继续航线失败：%1$s</string>
+  <string name="fw_wayline_stop_failed_toast">停止航线失败：%1$s</string>
+  <string name="fw_task_cancel_failed_toast">取消任务失败：%1$s</string>
+  <string name="fw_wayline_not_breakable_toast">航线正在起飞/进入执行，暂不可中断，请稍候再试</string>
+</resources>

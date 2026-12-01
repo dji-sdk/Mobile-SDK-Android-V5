@@ -478,6 +478,7 @@
     <string name="msg_start_live_stream_failed">开启直播失败: %1$s</string>
     <string name="msg_stop_live_stream_success">停止直播成功!</string>
     <string name="msg_stop_live_stream_failed">停止直播失败: %1$s</string>
+    <string name="msg_live_stream_waiting_stats">直播已启动，等待统计</string>
 
     <string name="item_media_playback_title">多媒体文件</string>
     <string name="item_media_playback_description">演示如何使用多媒体相关功能</string>

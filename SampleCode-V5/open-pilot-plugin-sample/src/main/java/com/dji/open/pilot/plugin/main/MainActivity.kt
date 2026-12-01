@@ -15,6 +15,7 @@ import com.dji.open.pilot.plugin.main.ModuleAdapter
 import com.dji.open.pilot.plugin.common.widget.GridSpacingItemDecoration
 import com.dji.open.pilot.plugin.main.MainViewModel
 import com.dji.open.pilot.plugin.common.globalViewModels
+import com.dji.open.pilot.plugin.common.NavigationHelper
 import dji.open.pilot.client.manager.ServerState
 
 @Keep
@@ -45,7 +46,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupRecyclerView()
+        setupBackToPilot()
         observeViewModel()
+    }
+
+    /**
+     * 顶部栏左上角「返回 Pilot」按钮：已连接时跳回 Pilot，未连接时提示。
+     */
+    private fun setupBackToPilot() {
+        binding.btnBackToPilot.setOnClickListener {
+            if (mainViewModel.serverState.value != ServerState.CONNECTED) {
+                Toast.makeText(this, R.string.toast_not_connected, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            NavigationHelper.navigateToPilot()
+        }
     }
 
     private fun setupRecyclerView() {

@@ -16,23 +16,17 @@
 |---|---|---|
 | 自定义 UI 组件 | 在 Pilot 界面叠加布局、文本、按钮、输入框、图片、列表等组件，演示属性更新与交互 | `sampleitem/remoteviewpage/` |
 | AR 投射 | 点、线、面、圆与雷达效果，演示元素上传、更新、删除及点击回调 | `sampleitem/armanager/` |
-| 地图控件 | 标记及几何控件、批量控件、图层管理、地图元素与状态订阅 | `sampleitem/mapmanager/` |
+| 地图控件 | 地图缩放、中心点、标记及几何元素、图层与事件订阅 | `sampleitem/mapmanager/` |
 | 对话框 | 提示、确认、输入、单选与多选对话框，以及用户操作回调 | `sampleitem/dialogmanager/` |
 | 图传绘制 | 在图传画面叠加矩形框、多边形和文字 | `sampleitem/cameradrawing/` |
 | 页面跳转 | 跳转到 Pilot 指定页面及插件页面 | `sampleitem/navigatemanager/` |
 | 航线任务 | 本地 KMZ 文件接入、任务控制、断点续飞与状态订阅 | `sampleitem/waypoint/` |
 | Key Manager | Key 值读取、设置、监听及动作调用 | `sampleitem/keymanager/` |
-| 文件传输 | 向插件私有目录或 Pilot 日志目录上传文件；删除按钮暂时置灰 | `sampleitem/filetransfer/` |
+| 文件传输 | 向插件私有目录或 Pilot 日志目录上传文件，以及文件查询与删除 | `sampleitem/filetransfer/` |
 | MOP 数据管道 | 管道连接、字节读写与分块大数据传输 | `sampleitem/pipeline/` |
-| 媒体文件任务 | 浏览相机媒体、预览、原文件下载、XMP 读取与热成像照片解析 | `sampleitem/mediatask/` |
+| 媒体文件任务 | 浏览相机媒体、预览、断点下载、XMP 读取与热成像照片解析 | `sampleitem/mediatask/` |
 
 表中源码目录相对于 `src/main/java/com/dji/open/pilot/plugin/`。主页同时展示 SDK 注册、Pilot 服务连接及已获取的国家码状态；具体能力是否可用取决于飞行器、载荷和 Pilot 版本。
-
-当前地图示例屏蔽文字标注、比例尺缩放和设置中心点入口，左侧菜单及悬浮窗只提供地图控件、批量控件、图层管理和地图元素。
-
-当前 5.20.1 的 base/client 不提供富文本属性和按码流控制 AR 投射的接口。自定义 UI 中的 HTML 文案在客户端解析后以纯文本显示，仍支持语言刷新；AR 投射开关页的显示 / 隐藏按钮置灰。地图状态头仅回显当前协议提供的就绪状态和缩放值。
-
-地图元素示例记录成功创建的 UUID，重进后通过查询恢复对应对象；删除回执后会延迟查询核验，未确认消失的目标保留供重试。AR 显隐回执仅表示请求已提交，实际注记刷新由 Pilot 实现。未记录 UUID 的历史元素无法自动认领。
 
 ## 项目信息
 

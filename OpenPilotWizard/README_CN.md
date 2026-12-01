@@ -31,7 +31,7 @@ OPW 帮助 AI 先查开发资料，再按流程实施，主要适用于：
 
 ### 2. 下载安装包
 
-下载 [OPW 1.0.0 安装包](open-pilot-wizard-installer-1.0.0.zip)：打开文件页面后，选择下载原始文件，将 ZIP 保存到本机。如果已克隆本仓库，直接使用本目录中的 `open-pilot-wizard-installer-1.0.0.zip` 即可，无需重复下载。
+下载 [OPW 1.0.1 安装包](open-pilot-wizard-installer-1.0.1.zip)：打开文件页面后，选择下载原始文件，将 ZIP 保存到本机。如果已克隆本仓库，直接使用本目录中的 `open-pilot-wizard-installer-1.0.1.zip` 即可，无需重复下载。
 
 ### 3. 让 AI 安装 OPW
 

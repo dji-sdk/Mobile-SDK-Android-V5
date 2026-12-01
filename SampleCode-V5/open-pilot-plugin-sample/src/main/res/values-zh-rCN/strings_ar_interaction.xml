@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ar_interaction_failed">元素已上传，但点击监听注册失败：%1$s</string>
+    <string name="ar_interaction_event">[%1$s] CLICK\n元素 ID：%2$s</string>
+    <string name="ar_point_selection_busy">点选择或删除正在更新，请稍后再试。</string>
+    <string name="ar_point_selection_failed">点选择态更新失败：%1$s</string>
+    <string name="ar_operation_busy">操作正在进行中，请稍后再试。</string>
+</resources>

@@ -1,32 +1,24 @@
 package dji.sampleV5.aircraft.models
 
 import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import dji.sdk.keyvalue.value.common.ComponentIndexType
-import dji.v5.manager.datacenter.MediaDataCenter
-import dji.v5.manager.interfaces.ICameraStreamManager.AvailableCameraUpdatedListener
+import dji.v5.ux.media.camerastream.multicamera.MultiCameraStreamWidgetModel
 
-class CameraStreamListVM : DJIViewModel(), AvailableCameraUpdatedListener {
+class CameraStreamListVM internal constructor(
+    private val streamModel: MultiCameraStreamWidgetModel
+) : DJIViewModel() {
 
-    private val _availableCameraListData = MutableLiveData<List<ComponentIndexType>>(ArrayList())
+    constructor() : this(MultiCameraStreamWidgetModel())
 
     init {
-        MediaDataCenter.getInstance().cameraStreamManager.addAvailableCameraUpdatedListener(this)
+        streamModel.setup()
     }
 
     override fun onCleared() {
         super.onCleared()
-        MediaDataCenter.getInstance().cameraStreamManager.removeAvailableCameraUpdatedListener(this)
+        streamModel.cleanup()
     }
 
     val availableCameraListData: LiveData<List<ComponentIndexType>>
-        get() = _availableCameraListData
-
-    override fun onAvailableCameraUpdated(availableCameraList: List<ComponentIndexType>) {
-        _availableCameraListData.postValue(availableCameraList)
-    }
-
-    override fun onCameraStreamEnableUpdate(cameraStreamEnableMap: MutableMap<ComponentIndexType, Boolean>) {
-        //
-    }
+        get() = streamModel.availableCameras
 }

@@ -53,3 +53,20 @@ fun formatMediaDate(
 /** 相机媒体文件创建时间 → 展示文本。 */
 fun DateTime.toDisplayDate(): String =
     formatMediaDate(year, month, day, hour, minute, second)
+
+/**
+ * 播放进度毫秒 → `mm:ss`；超过一小时自动进位为 `H:mm:ss`。
+ *
+ * 负值（VideoView 未 prepare 时 duration 会返回 -1）统一按 0 处理。
+ */
+fun formatPlaybackTime(milliseconds: Int): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0)) / 1000
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
+}

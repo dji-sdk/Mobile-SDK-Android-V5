@@ -12,6 +12,7 @@ import com.dji.open.pilot.plugin.sampleitem.mapmanager.MapCaseType
  * 地图 Demo 页左侧菜单适配器，带分组 Header。
  * - 地图控件：地图控件 / 批量控件 / 图层管理
  * - 地图元素：地图元素
+ * - 地图视图：比例尺缩放 / 设置中心点
  */
 class MapMenuAdapter(
     private val onItemClick: (MapCaseType) -> Unit
@@ -23,12 +24,15 @@ class MapMenuAdapter(
     }
 
     private val rows: List<Row> = buildList {
-        MapCaseType.VISIBLE_CASES.groupBy { type ->
-            if (type == MapCaseType.ELEMENT) R.string.map_group_element else R.string.map_group_widget
-        }.forEach { (titleRes, types) ->
-            add(Row.Header(titleRes))
-            types.forEach { add(Row.Item(it)) }
-        }
+        add(Row.Header(R.string.map_group_widget))
+        add(Row.Item(MapCaseType.WIDGET))
+        add(Row.Item(MapCaseType.BATCH))
+        add(Row.Item(MapCaseType.LAYER))
+        add(Row.Header(R.string.map_group_element))
+        add(Row.Item(MapCaseType.ELEMENT))
+        add(Row.Header(R.string.map_group_view))
+        add(Row.Item(MapCaseType.ZOOM))
+        add(Row.Item(MapCaseType.CENTER_MODE))
     }
 
     private var selectedPosition: Int = -1

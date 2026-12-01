@@ -21,7 +21,7 @@
     <string name="module_key">Key Manager</string>
     <string name="module_file_transfer">File Transfer</string>
     <string name="module_pipeline">MOP Pipeline</string>
-    <string name="module_camera_stream">Camera Stream</string>
+    <string name="module_camera_stream">Multi-Stream Decoding</string>
     <string name="module_area_code">Country Code</string>
     <string name="module_language">Language Settings</string>
     <string name="module_remote_control">Remote Control</string>
@@ -29,6 +29,7 @@
     <string name="module_intelligent">Intelligent Recognition</string>
     <string name="module_modeling">Modeling</string>
     <string name="module_media_task">Media File Task</string>
+    <string name="module_simulator">Simulator</string>
     <string name="module_link">Connection Entry</string>
 
     <!-- 模块说明 -->
@@ -40,9 +41,9 @@
     <string name="desc_navigate">Navigate Pilot to a specified page (home/map/waypoint list/album, etc.).</string>
     <string name="desc_waypoint">Push KMZ files to Pilot/aircraft with mission control, resume and state subscription.</string>
     <string name="desc_key">DJI Key-Value channel, supporting getValue/setValue/listen/performAction.</string>
-    <string name="desc_file_transfer">Upload plugin files to the private or Pilot log destination. Deletion is unavailable in the current SDK.</string>
+    <string name="desc_file_transfer">Upload, query and delete plugin files in the private or Pilot log destination.</string>
     <string name="desc_pipeline">Establish a MOP data pipeline with the aircraft, supporting connect/read-write/chunked large data transfer.</string>
-    <string name="desc_camera_stream">Subscribe to camera stream frame data callbacks for a specified channel.</string>
+    <string name="desc_camera_stream">Decode multiple camera streams on one screen, with lens switch, stream enable/priority, YUV capture and bitrate control.</string>
     <string name="desc_area_code">Query and update country code, with country code change subscription.</string>
     <string name="desc_language">Get the current Pilot APP language and subscribe to language change events.</string>
     <string name="desc_remote_control">Switch the primary camera of the Pilot main view (by ComponentIndexType).</string>
@@ -50,6 +51,7 @@
     <string name="desc_intelligent">Set frame capture mode, subscribe to auto-recognition target notifications, and download captured frames.</string>
     <string name="desc_modeling">Subscribe to modeling task state and export modeling result files to a public directory.</string>
     <string name="desc_media_task">Browse camera media, load previews, resume-download originals, read XMP and parse thermal photos.</string>
+    <string name="desc_simulator">Start or stop the aircraft simulator with a custom location and country code, and watch live flight state.</string>
     <string name="desc_link">SDK initialization and Pilot server connection state subscription (integrated on the main screen).</string>
 
     <!-- Demo 状态 -->
@@ -93,6 +95,7 @@
     <string name="switch_live_stream_ar">Pilot直播带AR (setLiveStreamAREnabled)</string>
     <string name="btn_view_effect">Preview in Pilot</string>
     <string name="btn_back_to_plugin_app">Back to Plugin App</string>
+    <string name="btn_back_to_pilot">Back to Pilot</string>
     <string name="label_reference_code">Class: %1$s\nSample: %2$s</string>
     <string name="label_reference_interface">Interface: %1$s\nSample: %2$s</string>
 
@@ -105,6 +108,7 @@
     <string name="demo_card_state">02 Component State</string>
     <string name="demo_card_style">03 Component Style</string>
     <string name="demo_card_style_02">02 Component Style</string>
+    <string name="demo_card_scenario">03 Scenario</string>
 
     <!-- Drawer 样本演示文案：公共 -->
     <string name="demo_custom_color">Custom Color</string>
@@ -142,6 +146,7 @@
     <string name="demo_text_truncate">Long text, truncated and not fully shown</string>
     <string name="demo_text_wrap">Long text, wrapped to show all content</string>
     <string name="demo_text_scroll">This is some text, long content, scrollable\nLine 2\nLine 3\nLine 4\nLine 5</string>
+    <string name="demo_text_marquee">This is a marquee text. The content is very long and scrolls horizontally in a single line to display all of it.</string>
     <string name="demo_text_richtext"><![CDATA[Battery: <font color="%1$s"><b>%2$d%%</b></font>, Action: <font color="%3$s"><b><u><big>Land</big></u></b></font>]]></string>
     <string name="demo_text_state_normal">Normal state</string>
     <string name="demo_text_state_disabled">Disabled state</string>
@@ -248,6 +253,18 @@
     <string name="demo_list_success_desc">This is a success icon</string>
     <string name="demo_list_fail_desc">This is a failure icon</string>
 
+    <!-- ListView Drawer: LogCat scenario -->
+    <string name="demo_list_logcat">LogCat</string>
+    <string name="demo_list_logcat_line">%1$s %2$s/%3$s: %4$s</string>
+    <string name="demo_list_logcat_auto_on">Auto On</string>
+    <string name="demo_list_logcat_auto_off">Auto Off</string>
+    <string name="demo_list_logcat_msg_1">Application onCreate</string>
+    <string name="demo_list_logcat_msg_2">SDK init success</string>
+    <string name="demo_list_logcat_msg_3">Product connected</string>
+    <string name="demo_list_logcat_msg_4">Streaming started</string>
+    <string name="demo_list_logcat_msg_5">Battery level updated</string>
+    <string name="demo_list_logcat_msg_6">Gimbal calibration done</string>
+
     <!-- AR Demo -->
     <string name="ar_point_title">Point</string>
     <string name="ar_point_desc">AR point projection</string>
@@ -260,7 +277,7 @@
     <string name="ar_radar_title">Radar</string>
     <string name="ar_radar_desc">AR radar scan range</string>
     <string name="ar_projection_title">Projection Control</string>
-    <string name="ar_projection_desc">Per-stream AR projection control is unavailable in the current SDK. Show and Hide are disabled.</string>
+    <string name="ar_projection_desc">Toggle this plugin\'s AR projection on a stream</string>
     <string name="ar_hint_select">Please select an AR element on the left</string>
 
     <!-- AR 悬浮窗导航栏标题 -->
@@ -464,7 +481,7 @@
     <string name="map_center_mode_call_success">setMapCenterMode called, mode=%1$s, waiting for state callback…</string>
     <string name="map_center_mode_call_failed">setMapCenterMode(%1$s) failed: %2$s</string>
     <!-- 状态回显 / 通用 -->
-    <string name="map_state_header">[MapState] ready=%1$s  zoom=%2$.2f</string>
+    <string name="map_state_header">[MapState] ready=%1$s  zoom=%2$.2f  center=(%3$.6f, %4$.6f)  mode=%5$s</string>
     <string name="map_not_ready">Map not ready (open the flight view first)</string>
 
     <!-- 菜单分组 -->
@@ -554,27 +571,18 @@
     <string name="map_btn_element_update">Update</string>
     <string name="map_btn_element_delete">Delete</string>
     <string name="map_btn_element_toggle_ar">Toggle AR</string>
-    <string name="map_element_already_added">All Sample element types are already owned; query or delete to manage them</string>
+    <string name="map_element_already_added">Already inserted, delete first</string>
     <string name="map_element_add_first">Please insert first</string>
     <string name="map_element_insert_success">Inserted %1$s</string>
     <string name="map_element_query_result">Query result: %1$d element(s)</string>
     <string name="map_element_update_success">Updated %1$s to green</string>
     <string name="map_element_delete_success">Deleted %1$s</string>
-    <string name="map_element_ar_hidden">Hide AR annotations: request submitted</string>
-    <string name="map_element_ar_shown">Show AR annotations: request submitted</string>
-    <string name="map_element_store_failed">Ownership could not be saved; check local storage</string>
-    <string name="map_element_disconnected">Disconnected; pending requests canceled, owned IDs retained for retry</string>
-    <string name="map_element_timeout">No callback within 15 seconds; outcome unknown, retained for retry</string>
-    <string name="map_element_creation_pending">Creation outcome unknown; this type remains pending until a real callback, insertion blocked</string>
-    <string name="map_element_owned_found">Sample-owned remote element restored</string>
-    <string name="map_element_owned_pending">Owned ID missing from query; ownership retained, query again to retry</string>
-    <string name="map_element_query_invalid">Query returned no snapshot; ownership retained</string>
-    <string name="map_element_delete_submitted">Delete request acknowledged; awaiting query confirmation</string>
-    <string name="map_element_delete_unconfirmed">Deletion not confirmed twice within 3 queries; owned ID retained for retry</string>
+    <string name="map_element_ar_hidden">AR annotations hidden</string>
+    <string name="map_element_ar_shown">AR annotations shown</string>
 
     <!-- File Transfer Demo -->
     <string name="file_transfer_destination_title">01 Destination</string>
-    <string name="file_transfer_action_desc">Choose a destination, then upload a local file. Deletion is unavailable in the current SDK.</string>
+    <string name="file_transfer_action_desc">Choose a destination, then upload a local file or select a remote file to delete.</string>
     <string name="file_transfer_selected_destination">Destination: %1$s</string>
     <string name="file_transfer_upload">Upload</string>
     <string name="file_transfer_delete">Delete</string>
@@ -681,7 +689,6 @@
     <string name="media_load_failed">Load failed</string>
     <string name="media_select_hint">Select a media file on the left</string>
     <string name="media_selected_count">Selected: %1$d</string>
-    <string name="media_selected_mark">&#10003;</string>
     <string name="media_file_meta">%1$s · %2$s</string>
 
     <!-- 文件详情 -->
@@ -692,7 +699,6 @@
     <string name="media_download">Download</string>
     <string name="media_cancel_download">Cancel Download</string>
     <string name="media_download_progress_speed">Progress: %1$d%%  Speed: %2$s/s</string>
-    <string name="media_download_received_speed">Size unknown · Received: %1$s  Speed: %2$s/s</string>
     <string name="media_xmp_file">File XMP</string>
     <string name="media_xmp_custom">File Custom Info</string>
     <string name="media_xmp_pull">Load XMP</string>
@@ -700,10 +706,18 @@
     <string name="media_thermal_parse">Parse Thermal</string>
     <string name="media_thermal_result">Max: %1$.1f℃  Min: %2$.1f℃  Emissivity: %3$.2f  Ambient: %4$.1f℃  Time: %5$s</string>
 
+    <!-- 本地播放：播放已完整下载的 MP4/MOV，纯本地解码，不经过 SDK -->
+    <string name="media_play_local_video">Play local video</string>
+    <string name="media_pause_local_video">Pause</string>
+    <string name="media_video_time_zero">00:00</string>
+    <string name="media_local_video_not_downloaded">Download the full video first</string>
+    <string name="media_local_video_unsupported_type">Only MP4/MOV can be played locally; thermal videos are not supported</string>
+    <string name="media_local_video_play_failed">Playback failed: codec or resolution may be unsupported on this device</string>
+
     <!-- 受限能力 -->
     <string name="media_delete_unavailable">Delete</string>
-    <string name="media_video_unavailable">Play Video</string>
-    <string name="media_capability_limit">Delete and video playback are not supported in REMOTE mode, so they are disabled in this demo.</string>
+    <string name="media_video_unavailable">Play Video (On-Aircraft)</string>
+    <string name="media_capability_limit">Delete and on-aircraft video playback are not supported in REMOTE mode, so they are disabled in this demo. Videos already downloaded in full (MP4/MOV) can be played by tapping the play button at the center of the preview above.</string>
     <string name="media_reference">IMediaManager · MediaTaskDemoViewModel</string>
 
     <!-- 结果与提示 -->
@@ -726,4 +740,258 @@
     <string name="media_thermal_need_download">Download the original file completely first</string>
     <string name="media_take_photo_success">Photo capture triggered</string>
     <string name="media_format_storage_success">SD card format requested</string>
+
+    <!-- Simulator Demo -->
+    <string name="module_simulator_status_label">Simulator State</string>
+    <string name="module_simulator_latitude_hint">Latitude</string>
+    <string name="module_simulator_longitude_hint">Longitude</string>
+    <string name="module_simulator_gps_hint">Satellite count (0-20)</string>
+    <string name="module_simulator_area_code_hint">Country code</string>
+    <string name="module_simulator_enable">Enable Simulator</string>
+    <string name="module_simulator_disable">Disable Simulator</string>
+    <string name="module_simulator_set_area_code">Update AreaCode</string>
+    <string name="module_simulator_quick_area">Quick Simulator Area</string>
+    <string name="module_simulator_latitude_invalid">Invalid latitude, please enter a value within [-90, 90]</string>
+    <string name="module_simulator_longitude_invalid">Invalid longitude, please enter a value within [-180, 180]</string>
+    <string name="module_simulator_gps_invalid">Invalid satellite count, please enter an integer within [0, 20]</string>
+    <string name="module_simulator_start_success">Simulator started</string>
+    <string name="module_simulator_start_failed">Failed to start simulator</string>
+    <string name="module_simulator_stop_success">Simulator stopped</string>
+    <string name="module_simulator_stop_failed">Failed to stop simulator</string>
+    <string name="module_simulator_area_code_success">Country code updated</string>
+    <string name="module_simulator_area_code_failed">Failed to update country code</string>
+    <string name="module_simulator_area_china">China</string>
+    <string name="module_simulator_area_usa">United States</string>
+    <string name="module_simulator_area_japan">Japan</string>
+    <string name="module_simulator_area_france">France</string>
+    <string name="module_simulator_area_germany">Germany</string>
+    <string name="module_simulator_area_no_fly">No-fly Zone</string>
+    <string name="module_simulator_area_authorized">Authorized Zone</string>
+    <string name="module_simulator_area_enhanced_warning">Enhanced Warning Zone</string>
+    <string name="module_simulator_state_motor_on">Motor On</string>
+    <string name="module_simulator_state_in_the_air">In the Air</string>
+    <string name="module_simulator_state_roll">Roll</string>
+    <string name="module_simulator_state_pitch">Pitch</string>
+    <string name="module_simulator_state_yaw">Yaw</string>
+    <string name="module_simulator_state_position_x">PositionX</string>
+    <string name="module_simulator_state_position_y">PositionY</string>
+    <string name="module_simulator_state_position_z">PositionZ</string>
+    <string name="module_simulator_state_latitude">Latitude</string>
+    <string name="module_simulator_state_longitude">Longitude</string>
+
+    <!-- Virtual Stick Demo -->
+    <string name="module_virtual_stick">Virtual Stick</string>
+    <string name="desc_virtual_stick">Control the aircraft with on-screen joysticks, speed levels, RC stick forwarding and advanced mode.</string>
+    <string name="module_virtual_stick_status_label">Virtual Stick State</string>
+    <string name="module_virtual_stick_enable">Enable Virtual Stick</string>
+    <string name="module_virtual_stick_disable">Disable Virtual Stick</string>
+    <string name="module_virtual_stick_speed">Set Speed Level</string>
+    <string name="module_virtual_stick_use_rc_stick">Start/Stop Use Rc Stick Value</string>
+    <string name="module_virtual_stick_advanced_enable">Enable Virtual Stick Advanced Mode</string>
+    <string name="module_virtual_stick_advanced_disable">Disable Virtual Stick Advanced Mode</string>
+    <string name="module_virtual_stick_set_param">Set Virtual Stick Advanced Param</string>
+    <string name="module_virtual_stick_send_param">Send Virtual Stick Advanced Param</string>
+    <string name="module_virtual_stick_takeoff">Take Off</string>
+    <string name="module_virtual_stick_landing">Landing</string>
+    <string name="module_virtual_stick_joystick_left">Left Stick</string>
+    <string name="module_virtual_stick_joystick_right">Right Stick</string>
+    <string name="module_virtual_stick_param_hint">Advanced parameter JSON</string>
+    <string name="module_virtual_stick_enable_success">Virtual stick enabled</string>
+    <string name="module_virtual_stick_enable_failed">Failed to enable virtual stick</string>
+    <string name="module_virtual_stick_disable_success">Virtual stick disabled</string>
+    <string name="module_virtual_stick_disable_failed">Failed to disable virtual stick</string>
+    <string name="module_virtual_stick_speed_invalid">Invalid speed level, choose a value within [0.1, 1.0]</string>
+    <string name="module_virtual_stick_param_invalid">Invalid parameter JSON, keeping the previous value</string>
+    <string name="module_virtual_stick_takeoff_success">Takeoff command sent</string>
+    <string name="module_virtual_stick_takeoff_failed">Takeoff command failed</string>
+    <string name="module_virtual_stick_landing_success">Landing command sent</string>
+    <string name="module_virtual_stick_landing_failed">Landing command failed</string>
+    <string name="module_virtual_stick_state_speed_level">Speed level</string>
+    <string name="module_virtual_stick_state_use_rc_stick">Use rc stick as virtual stick</string>
+    <string name="module_virtual_stick_state_enabled">Is virtual stick enable</string>
+    <string name="module_virtual_stick_state_authority_owner">Current control permission owner</string>
+    <string name="module_virtual_stick_state_change_reason">Change reason</string>
+    <string name="module_virtual_stick_state_rc_stick_value">Rc stick value</string>
+    <string name="module_virtual_stick_state_advanced_mode">Is virtual stick advanced mode enable</string>
+    <string name="module_virtual_stick_state_advanced_param">Virtual stick advanced mode param</string>
+    <string name="module_virtual_stick_disconnect_action_failed">Failed to register disconnect protection, virtual stick not enabled</string>
+    <string name="module_virtual_stick_not_connected">Server not connected, enable is blocked</string>
+    <string name="module_virtual_stick_server_state_label">Server State</string>
+    <string name="module_virtual_stick_server_connected">Connected</string>
+    <string name="module_virtual_stick_server_disconnected">Disconnected</string>
+    <string name="module_virtual_stick_simulator_status_label">Simulator State</string>
+
+    <!-- Multi-Stream Decoding Demo -->
+    <string name="module_camera_stream_connected">Connected</string>
+    <string name="module_camera_stream_disconnected">Disconnected</string>
+    <string name="module_camera_stream_scale">Scale</string>
+    <string name="module_camera_stream_scale_center_crop">Center Crop</string>
+    <string name="module_camera_stream_scale_center_inside">Center Inside</string>
+    <string name="module_camera_stream_scale_fix_xy">Fix XY</string>
+    <string name="module_camera_stream_lens">Lens</string>
+    <string name="module_camera_stream_vision_assist_on">Turn Off Assist</string>
+    <string name="module_camera_stream_vision_assist_off">Turn On Assist</string>
+    <string name="module_camera_stream_vision_direction">Direction</string>
+    <string name="module_camera_stream_enable_on">Close Stream</string>
+    <string name="module_camera_stream_enable_off">Open Stream</string>
+    <string name="module_camera_stream_priority">Priority</string>
+    <string name="module_camera_stream_priority_low">Low</string>
+    <string name="module_camera_stream_priority_medium">Medium</string>
+    <string name="module_camera_stream_priority_high">High</string>
+    <string name="module_camera_stream_priority_highest">Highest</string>
+    <string name="module_camera_stream_capture_yuv">Capture YUV</string>
+    <string name="module_camera_stream_yuv_dialog_title">Select YUV Format</string>
+    <string name="module_camera_stream_yuv_format_i420">YUV420 (i420)</string>
+    <string name="module_camera_stream_yuv_format_i444">YUV444 (i444)</string>
+    <string name="module_camera_stream_yuv_format_nv21">NV21</string>
+    <string name="module_camera_stream_yuv_format_yuy2">YUY2</string>
+    <string name="module_camera_stream_yuv_format_rgba">RGBA</string>
+    <string name="module_camera_stream_raw_start">Start Raw Save</string>
+    <string name="module_camera_stream_raw_stop">Stop Raw Save</string>
+    <string name="module_camera_stream_bitrate">Bitrate</string>
+    <string name="module_camera_stream_bitrate_hint">Stream encode bitrate (bps)</string>
+    <string name="module_camera_stream_bitrate_set">Set</string>
+    <string name="module_camera_stream_bitrate_get">Get</string>
+    <string name="module_camera_stream_camera_mode">Camera Mode</string>
+    <string name="module_camera_stream_camera_mode_photo">Photo</string>
+    <string name="module_camera_stream_camera_mode_video">Video</string>
+    <string name="module_camera_stream_capability_checking">Capability is being verified, success is not confirmed yet.</string>
+    <string name="module_camera_stream_no_camera">No available camera. Waiting for the Pilot stream service.</string>
+    <string name="module_camera_stream_capture_started">Raw save started: %1$s</string>
+    <string name="module_camera_stream_capture_stopped">Raw save stopped: %1$s</string>
+    <string name="module_camera_stream_capture_already_running">Raw save is already running, stop it first</string>
+    <string name="module_camera_stream_capture_not_running">Raw save is not running, start it first</string>
+    <string name="module_camera_stream_frame_saved">YUV frame saved: %1$s</string>
+    <string name="module_camera_stream_save_failed">Failed to save the frame</string>
+    <string name="module_camera_stream_vision_assist_success">Vision assist updated</string>
+    <string name="module_camera_stream_vision_assist_failed">Failed to update vision assist</string>
+    <string name="module_camera_stream_vision_direction_success">Vision direction updated</string>
+    <string name="module_camera_stream_vision_direction_failed">Failed to update vision direction</string>
+    <string name="module_camera_stream_bitrate_success">Bitrate set and verified by read-back</string>
+    <string name="module_camera_stream_bitrate_unconfirmed">Bitrate set but read-back differs, not confirmed</string>
+    <string name="module_camera_stream_bitrate_invalid">Invalid bitrate, enter a positive integer</string>
+    <string name="module_camera_stream_camera_name_unknown">Unknown</string>
+    <!--
+      辅助视觉方向：取值必须严格等于 VisionAssistDirection 的枚举名，
+      代码用 findViewWithTag 按枚举名定位 RadioButton，翻译会导致定位失效，故 translatable="false"。
+    -->
+    <string name="module_camera_stream_direction_auto" translatable="false">AUTO</string>
+    <string name="module_camera_stream_direction_front" translatable="false">FRONT</string>
+    <string name="module_camera_stream_direction_back" translatable="false">BACK</string>
+    <string name="module_camera_stream_direction_left" translatable="false">LEFT</string>
+    <string name="module_camera_stream_direction_right" translatable="false">RIGHT</string>
+    <string name="module_camera_stream_direction_up" translatable="false">UP</string>
+    <string name="module_camera_stream_direction_down" translatable="false">DOWN</string>
+    <string name="module_camera_stream_direction_off" translatable="false">OFF</string>
+
+    <!-- Live Stream Manager Demo -->
+    <string name="module_livestream">Live Stream Manager</string>
+    <string name="desc_livestream">Manage RTMP/RTSP/GB28181/Agora live configs and start/stop streaming, with real-time bitrate and packet-loss status.</string>
+    <string name="module_livestream_connected">Connected</string>
+    <string name="module_livestream_disconnected">Disconnected</string>
+    <string name="module_livestream_protocol">Protocol</string>
+    <string name="module_livestream_protocol_rtmp">RTMP</string>
+    <string name="module_livestream_protocol_rtsp">RTSP</string>
+    <string name="module_livestream_protocol_gb28181">GB28181</string>
+    <string name="module_livestream_protocol_agora">Agora</string>
+    <string name="module_livestream_start">Start</string>
+    <string name="module_livestream_stop">Stop</string>
+    <string name="module_livestream_show_local">Show Local</string>
+    <string name="module_livestream_hide_local">Hide Local</string>
+    <string name="module_livestream_camera">Camera</string>
+    <string name="module_livestream_quality">Quality</string>
+    <string name="module_livestream_quality_sd">SD</string>
+    <string name="module_livestream_quality_hd">HD</string>
+    <string name="module_livestream_quality_full_hd">Full HD</string>
+    <string name="module_livestream_quality_original">Original</string>
+    <string name="module_livestream_camera_scale">Preview Scale</string>
+    <string name="module_livestream_live_scale">Live Scale</string>
+    <string name="module_livestream_scale_fix_xy">Fix XY</string>
+    <string name="module_livestream_scale_center_crop">Center Crop</string>
+    <string name="module_livestream_scale_center_inside">Center Inside</string>
+    <string name="module_livestream_bitrate">Bitrate</string>
+    <string name="module_livestream_bitrate_auto">Auto</string>
+    <string name="module_livestream_bitrate_manual">Manual</string>
+    <string name="module_livestream_bitrate_value_format">%1$d vbbs</string>
+    <string name="module_livestream_state_idle">Idle</string>
+    <string name="module_livestream_state_starting">Starting…</string>
+    <string name="module_livestream_state_streaming">Streaming</string>
+    <string name="module_livestream_state_stopping">Stopping…</string>
+    <string name="module_livestream_state_error">Error</string>
+    <string name="module_livestream_status_format">fps=%1$s vbps=%2$s loss=%3$s cache=%4$s rtt=%5$s\nlive=%6$s source=%7$s srcFps=%8$s</string>
+    <string name="module_livestream_waiting_stats">Live stream started, waiting for statistics</string>
+    <string name="module_livestream_error_format">error : %1$s</string>
+    <string name="module_livestream_start_success">Live stream started</string>
+    <string name="module_livestream_start_failed">Failed to start live stream</string>
+    <string name="module_livestream_confirm">Confirm</string>
+    <string name="module_livestream_cancel">Cancel</string>
+    <string name="module_livestream_input_empty">Please fill in all fields</string>
+    <string name="module_livestream_port_invalid">Port must be an integer</string>
+    <string name="module_livestream_rtmp_title">RTMP Config</string>
+    <string name="module_livestream_rtsp_title">RTSP Config</string>
+    <string name="module_livestream_gb28181_title">GB28181 Config</string>
+    <string name="module_livestream_agora_title">Agora Config</string>
+    <string name="module_livestream_hint_rtmp_url">RTMP URL</string>
+    <string name="module_livestream_hint_rtsp_username">RTSP user name</string>
+    <string name="module_livestream_hint_rtsp_password">RTSP password</string>
+    <string name="module_livestream_hint_rtsp_port">RTSP port</string>
+    <string name="module_livestream_hint_rtsp_misb">Enable MISB (KLV metadata)</string>
+    <string name="module_livestream_hint_gb_server_ip">GB28181 server IP</string>
+    <string name="module_livestream_hint_gb_server_port">GB28181 server port</string>
+    <string name="module_livestream_hint_gb_server_id">GB28181 server ID</string>
+    <string name="module_livestream_hint_gb_agent_id">GB28181 agent ID</string>
+    <string name="module_livestream_hint_gb_channel">GB28181 channel</string>
+    <string name="module_livestream_hint_gb_local_port">GB28181 local port</string>
+    <string name="module_livestream_hint_gb_password">GB28181 password</string>
+    <string name="module_livestream_hint_agora_channel_id">Agora channel ID</string>
+    <string name="module_livestream_hint_agora_token">Agora token</string>
+    <string name="module_livestream_hint_agora_uid">Agora UID</string>
+
+    <!-- AEC Demo -->
+    <string name="module_aec">AEC Model Projection</string>
+    <string name="desc_aec">Demonstrate AecManager model import, query, removal, projection and listeners.</string>
+    <string name="aec_back">Back</string>
+    <string name="aec_select_file">Select AEC ZIP</string>
+    <string name="aec_no_file_selected">No file selected</string>
+    <string name="aec_copying">Copying selected file…</string>
+    <string name="aec_progress">Progress: %1$.0f%%</string>
+    <string name="aec_card_import_title">01 Import AEC ZIP</string>
+    <string name="aec_card_projection_title">02 Projection &amp; Model</string>
+    <string name="aec_card_capability_title">03 AEC Capabilities</string>
+    <string name="aec_card_snapshot_title">04 Current Projection State</string>
+    <string name="aec_card_console_title">05 Console</string>
+    <string name="aec_model_name_hint">modelName (global unique)</string>
+    <string name="aec_import">Import</string>
+    <string name="aec_model_list">Model</string>
+    <string name="aec_refresh">Query Models</string>
+    <string name="aec_camera_target">Target camera</string>
+    <string name="aec_offset_x">offsetX</string>
+    <string name="aec_offset_y">offsetY</string>
+    <string name="aec_offset_z">offsetZ</string>
+    <string name="aec_start">Start Projection</string>
+    <string name="aec_update">Update Params</string>
+    <string name="aec_stop">Stop Projection</string>
+    <string name="aec_remove">Remove Model</string>
+    <string name="aec_server_state">Server: %1$s</string>
+    <string name="aec_server_connected">Connected</string>
+    <string name="aec_server_disconnected">Disconnected</string>
+    <string name="aec_capability_unknown">Waiting for AEC capabilities</string>
+    <string name="aec_capability_format">maxConcurrentProjectionCount: %1$d</string>
+    <string name="aec_snapshot_empty">No model projecting</string>
+    <string name="aec_snapshot_expired">Disconnected. Showing last known state; this does not mean Pilot projection stopped.</string>
+    <string name="aec_status_starting">STARTING (starting projection)</string>
+    <string name="aec_status_projecting">PROJECTING (request accepted; first frame not guaranteed)</string>
+    <string name="aec_status_stopping">STOPPING (stopping projection)</string>
+    <string name="aec_status_unknown">UNKNOWN</string>
+    <string name="aec_import_confirm_title">Model already exists</string>
+    <string name="aec_import_confirm_message">Importing model "%1$s" overwrites the existing global model. Continue?</string>
+    <string name="aec_remove_confirm_title">Remove model</string>
+    <string name="aec_remove_confirm_message">Remove model "%1$s" from Pilot? Stop projection first if it is running.</string>
+    <string name="aec_confirm">Continue</string>
+    <string name="aec_cancel">Cancel</string>
+    <string name="aec_toast_copy_failed">Failed to read or copy the selected AEC ZIP</string>
+    <string name="aec_toast_no_file">Select an AEC ZIP first</string>
+    <string name="aec_toast_name_required">Enter a model name</string>
+    <string name="aec_toast_offset_invalid">offsetX / offsetY / offsetZ must be finite numbers</string>
+    <string name="aec_reference">IAecManager · AecDemoViewModel</string>
 </resources>

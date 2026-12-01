@@ -1580,8 +1580,8 @@ object MediaManager {
     private const val TAG = "PatrolMedia"
 }
 
-/** 机型 169 的 SDK 产品类型枚举名（`ProductType.NOT_SUPPORTED_169`），用于独占任务载荷选择。 */
-private const val PRODUCT_TYPE_169 = "NOT_SUPPORTED_169"
+/** 机型 169 的 SDK 产品类型枚举名（`ProductType.DJI_MATRICE_5_T`），用于独占任务载荷选择。 */
+private const val PRODUCT_TYPE_169 = "DJI_MATRICE_5_T"
 
 /**
  * 多控独占任务载荷索引映射（纯函数）。
