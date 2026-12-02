@@ -23,7 +23,7 @@ DJI Mobile SDK V5拥有更加简洁易用的无人机硬件控制接口和软件
 
 OPW 是面向 DJI Pilot 插件开发的 AI 工具包，可配合 OpenCode、Claude Code 或 Codex，通过自然语言协助创建插件工程、开发功能、排查问题及迁移已有 MSDK 应用。
 
-下载 [OPW 1.0.0 安装包](OpenPilotWizard/open-pilot-wizard-installer-1.0.0.zip)（在文件页面选择下载原始文件），然后把本机 ZIP 路径告诉 AI，让它按照包内的 `INSTALL_AGENT.md` 完成安装。已克隆本仓库时，可直接使用 `OpenPilotWizard` 目录中的安装包。
+下载 [OPW 1.0.1 安装包](OpenPilotWizard/open-pilot-wizard-installer-1.0.1.zip)（在文件页面选择下载原始文件），然后把本机 ZIP 路径告诉 AI，让它按照包内的 `INSTALL_AGENT.md` 完成安装。已克隆本仓库时，可直接使用 `OpenPilotWizard` 目录中的安装包。
 
 安装与使用说明请参考 [OPW 中文 README](OpenPilotWizard/README_CN.md)。
 

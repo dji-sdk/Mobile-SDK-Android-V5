@@ -23,7 +23,7 @@ Supported Product: [DJI Matrice 5T]() · [DJI Mavic 3TA]() · [Matrice 400]() ·
 
 OPW is an AI toolkit for developing DJI Pilot plugins with OpenCode, Claude Code, or Codex. Describe your requirements in natural language to get help creating plugin projects, adding features, troubleshooting issues, and migrating existing MSDK apps.
 
-Download the [OPW 1.0.0 installer](OpenPilotWizard/open-pilot-wizard-installer-1.0.0.zip) using the raw-file download option on the file page. Give your AI tool the local ZIP path and ask it to follow `INSTALL_AGENT.md` inside the archive. If you have cloned this repository, use the archive in `OpenPilotWizard` directly.
+Download the [OPW 1.0.1 installer](OpenPilotWizard/open-pilot-wizard-installer-1.0.1.zip) using the raw-file download option on the file page. Give your AI tool the local ZIP path and ask it to follow `INSTALL_AGENT.md` inside the archive. If you have cloned this repository, use the archive in `OpenPilotWizard` directly.
 
 For installation and usage, see the [OPW README](OpenPilotWizard/README.md).
 
